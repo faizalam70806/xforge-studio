@@ -6,8 +6,8 @@ const RARE = /-(latin-ext|cyrillic|cyrillic-ext|greek|greek-ext|vietnamese)-/;
 /** Only the editor for computers uses these. */
 const DESKTOP = /^assets\/(monaco-editor|editor\.worker|codicon)-/;
 
-/** Writes the service worker for the files of a build. */
-export function serviceWorker(files: Map<string, string | Uint8Array>): string {
+/** Writes the service worker for the files of a build. studio: the files that only Studio needs. */
+export function serviceWorker(files: Map<string, string | Uint8Array>, studio: Set<string> = new Set()): string {
   const hash = createHash('sha256');
   for (const [name, content] of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) hash.update(`${name}\0`).update(content).update('\0');
   const html = files.get('index.html');
@@ -17,7 +17,8 @@ export function serviceWorker(files: Map<string, string | Uint8Array>): string {
     version: hash.digest('hex').slice(0, 12),
     // The page itself is in here, so that it always belongs to the list of files.
     html: typeof html === 'string' ? html : new TextDecoder().decode(html),
-    core: wanted.filter((f) => !DESKTOP.test(f)),
+    core: wanted.filter((f) => !DESKTOP.test(f) && !studio.has(f)),
+    studio: wanted.filter((f) => studio.has(f)),
     desktop: wanted.filter((f) => DESKTOP.test(f)),
   };
   if (!list.desktop.some((f) => f.startsWith('assets/monaco-editor-'))) throw new Error('The files of the editor have other names now. Change them in src/offline');

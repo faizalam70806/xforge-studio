@@ -1,0 +1,169 @@
+// What the window shows about an object: the nodes of its design, and the properties of one node.
+
+import { EVENTS } from '../engine/system/handlers.ts';
+import { codeType, type DataTypes, type Problem } from './engine-files.ts';
+import { listOf, parentOf, pathOf, type ObjectFile, type Path } from './object-file.ts';
+import { spaced, type Input, type Property } from './shapes.ts';
+import { EDTS, enumElements, ENUMS, practiceTable, SYSTEM_FIELD_NAMES, TABLES } from './system-objects.ts';
+import type { Solution } from './solution.ts';
+
+/** One line of the design tree. A list has an empty path of its own, so it goes by its parent and its tag. */
+export interface DesignNode {
+  /** Different from all others of the object. */
+  key: string;
+  text: string;
+  note?: string;
+  help?: string;
+  /** For an entry, or for the object itself. */
+  path?: Path;
+  /** For a list: whose it is, and which one. */
+  list?: { path: Path; tag: string };
+  method?: string;
+  errors: number;
+  children?: DesignNode[];
+}
+
+/** The events of a table, by name. */
+export const TABLE_EVENTS = Object.entries(EVENTS)
+  .flatMap(([method, { before, after }]) => [{ name: `on${before}`, help: `Comes before ${method}.` }, { name: `on${after}`, help: `Comes after ${method}.` }])
+  .sort((a, b) => (a.name < b.name ? -1 : 1));
+
+const KINDS: Record<string, string> = {
+  AxTableFieldInt: 'Integer', AxEdtInt: 'Integer', AxTableRelationForeignKey: 'Foreign Key Relation',
+  AxTableRelationConstraintField: 'Normal', AxTableRelationConstraintFixed: 'Fixed', AxTableRelationConstraintRelatedFixed: 'Related Fixed',
+};
+/** AxTableFieldString: String. */
+export const kindName = (type: string): string => KINDS[type] ?? type.replace(/^AxEdt|^AxTableField/, '');
+
+/** What stands behind the name of an entry. */
+function noteOf(file: ObjectFile, path: Path): string {
+  const value = (tag: string): string => file.value(path, tag);
+  switch (listOf(path)) {
+    case 'Fields':
+      if (parentOf(path)) return '';
+      return [value('ExtendedDataType') || value('EnumType') || kindName(file.typeOf(path)), file.isYes(path, 'Mandatory') && 'mandatory'].filter(Boolean).join(', ');
+    case 'Indexes':
+      return file.isYes(path, 'AllowDuplicates') ? '' : 'unique';
+    case 'Relations':
+      return value('RelatedTable') !== value('Name') ? value('RelatedTable') : '';
+    case 'EnumValues':
+      return value('Value');
+    default:
+      return '';
+  }
+}
+
+/** The name of an entry, as the tree shows it. */
+export function titleOf(file: ObjectFile, path: Path): string {
+  const value = (tag: string): string => file.value(path, tag);
+  if (listOf(path) === 'Constraints') {
+    const own = value('Field') ? `${file.name}.${value('Field')}` : value('Value') || value('ValueStr');
+    const other = value('RelatedField') ? `${file.value(parentOf(path), 'RelatedTable') || '?'}.${value('RelatedField')}` : value('ValueStr') || value('Value');
+    return own || other ? `${own || '?'} == ${other || '?'}` : 'New condition';
+  }
+  if (listOf(path) === 'TableReferences') return value('Table') || value('RelatedField') ? `${value('Table') || '?'}.${value('RelatedField') || '?'}` : 'New table reference';
+  const { title, what } = file.shapeOf(path)!;
+  return value(title) || `New ${what}`;
+}
+
+/** The design of an object as a tree. */
+export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode {
+  const errorsIn = (path: Path): number => problems.filter((p) => p.path !== undefined && (p.path === path || path === '' || p.path.startsWith(`${path}/`))).length;
+  const list = (path: Path, tag: string, title: string, help: string): DesignNode => {
+    const children = file.list(path, tag).map(entry);
+    return { key: `${path}#${tag}`, text: title, help, list: { path, tag }, errors: children.reduce((n, c) => n + c.errors, 0), children };
+  };
+  const entry = (path: Path): DesignNode => {
+    const shape = file.shapeOf(path)!;
+    const [first] = shape.lists;
+    return {
+      key: path, path, text: titleOf(file, path), note: noteOf(file, path), errors: errorsIn(path),
+      children: !first ? undefined : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => list(path, l.tag, l.title, l.help)),
+    };
+  };
+  const root = entry('');
+  root.note = file.kind === 'AxEdt' ? kindName(file.typeOf('')) : undefined;
+  if (file.hasCode) {
+    const methods = file.methodNames.map((name, i): DesignNode => ({ key: pathOf('', 'Methods', i), text: name, path: pathOf('', 'Methods', i), method: name, errors: 0 }));
+    root.children = [...(root.children ?? []), { key: '#Methods', text: 'Methods', help: 'The methods of the object. Their code is in the code editor.', list: { path: '', tag: 'Methods' }, errors: 0, children: methods }];
+  }
+  if (file.kind === 'AxTable') {
+    const events = TABLE_EVENTS.map(({ name, help }): DesignNode => ({ key: `#Events/${name}`, text: name, help, errors: 0 }));
+    root.children!.push({ key: '#Events', text: 'Events', help: 'What a class can listen to without a change of the table.', errors: 0, children: events });
+  }
+  return root;
+}
+
+/** The nodes around a node, from the outside to the inside. */
+export function around(root: DesignNode, key: string): string[] | undefined {
+  if (root.key === key) return [];
+  for (const child of root.children ?? []) {
+    const found = around(child, key);
+    if (found) return [root.key, ...found];
+  }
+  return undefined;
+}
+
+// ---- properties
+
+export interface Choices {
+  values: string[];
+  /** Other texts are fine too. */
+  isOpen?: boolean;
+}
+
+const own = (solution: Solution | undefined, kind: string): string[] => (solution ? [...solution.objects.values()].filter((o) => o.kind === kind).map((o) => o.name) : []);
+const byName = (names: string[]): string[] => [...new Set(names)].sort((a, b) => a.localeCompare(b, 'en'));
+
+/** A table of the solution, or one that comes with XFORGE. */
+export function tableNamed(solution: Solution | undefined, name: string): ObjectFile | undefined {
+  const found = solution?.find(name);
+  return found?.kind === 'AxTable' ? solution!.file(found.id) : practiceTable(name);
+}
+
+/** The fields of a table, with those of the tables that it extends. */
+function fieldsOf(solution: Solution | undefined, table: ObjectFile | undefined): string[] {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (let t = table; t && !seen.has(t.name); t = tableNamed(solution, t.value('', 'Extends'))) {
+    seen.add(t.name);
+    names.push(...t.list('', 'Fields').map((p) => t!.value(p, 'Name')));
+  }
+  return names;
+}
+
+/** What a property can have. */
+export function choicesOf(solution: Solution | undefined, types: DataTypes, file: ObjectFile, path: Path, { input, tag }: Property): Choices | undefined {
+  const related = (): ObjectFile | undefined => tableNamed(solution, file.value(path, 'Table') || file.value(parentOf(path), 'RelatedTable') || file.value(path, 'RelatedTable'));
+  const kinds: Partial<Record<Input & string, () => Choices>> = {
+    yes: () => ({ values: ['No', 'Yes'] }),
+    true: () => ({ values: ['false', 'true'] }),
+    edt: () => {
+      const base = codeType(file.typeOf(path));
+      const names = byName([...own(solution, 'AxEdt'), ...EDTS]).filter((n) => n !== file.name || path !== '');
+      return { values: base ? names.filter((n) => types.of(n)?.type.split(' ')[0] === base) : names, isOpen: true };
+    },
+    enum: () => ({ values: byName([...own(solution, 'AxEnum'), ...ENUMS]), isOpen: true }),
+    table: () => ({ values: byName([...own(solution, 'AxTable'), ...TABLES]), isOpen: true }),
+    field: () => ({ values: ['', ...fieldsOf(solution, file), ...(tag === 'DataField' || tag === 'Field' ? SYSTEM_FIELD_NAMES : [])] }),
+    index: () => ({ values: ['', ...file.list('', 'Indexes').map((p) => file.value(p, 'Name'))] }),
+    relatedField: () => ({ values: ['', ...fieldsOf(solution, related()), ...(related() ? SYSTEM_FIELD_NAMES : [])] }),
+    relatedIndex: () => ({ values: ['', ...(related()?.list('', 'Indexes').map((p) => related()!.value(p, 'Name')) ?? [])] }),
+  };
+  return typeof input === 'string' ? kinds[input]?.() : { values: input };
+}
+
+export const NO_EFFECT = 'Kept in the file, no effect here.';
+
+/** What the window says about a property. */
+export const helpOf = ({ help, works }: Property): string => (works ? help : `${help} ${NO_EFFECT}`);
+
+export { enumElements, spaced };
+
+/** Sets a property, and what Visual Studio sets along with it. */
+export function setProperty(file: ObjectFile, path: Path, tag: string, value: string): void {
+  // The name of a condition follows its field, until somebody gives it another one.
+  const follows = listOf(path) === 'Constraints' && (tag === 'Field' || tag === 'RelatedField') && file.value(path, 'Name') === file.value(path, tag);
+  file.set(path, tag, value);
+  if (follows && value) file.set(path, 'Name', value);
+}

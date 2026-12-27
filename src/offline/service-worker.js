@@ -1,7 +1,7 @@
 // Keeps the page on the computer, so that it opens without internet. The build puts the list of files in.
 // A new version waits until the next visit, so that a page never gets files of two versions.
 
-const { version, html, core, desktop } = /* FILES */ null;
+const { version, html, core, ...more } = /* FILES */ null;
 const PREFIX = 'xforge-';
 const CACHE = PREFIX + version;
 const BASE = new URL('./', location.href).pathname;
@@ -25,9 +25,10 @@ async function keep(files) {
 }
 
 async function install() {
-  // The big editor is only for computers. Whoever had it gets the new one too.
-  const old = await Promise.all((await ours()).map(async (name) => (await (await caches.open(name)).keys()).some(({ url }) => url.includes('/monaco-editor-'))));
-  await keep(old.includes(true) ? [...core, ...desktop] : core);
+  // The big editor is only for computers, and Studio only for whoever has opened it. They get the new ones too.
+  const old = (await Promise.all((await ours()).map(async (name) => (await caches.open(name)).keys()))).flat().map(({ url }) => url);
+  const had = (part) => old.some((url) => url.includes(part));
+  await keep([...core, ...(had('/monaco-editor-') ? more.desktop : []), ...(had('/studio/') ? more.studio : [])]);
 }
 
 async function activate() {
@@ -45,9 +46,10 @@ async function answer(request, path) {
   return response;
 }
 
-async function page() {
+async function page(request, path) {
   const { waiting } = self.registration;
   if (waiting && (await self.clients.matchAll({ type: 'window' })).length <= 1) waiting.postMessage('use');
+  if (path) return answer(request, path);
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
@@ -55,7 +57,7 @@ self.addEventListener('install', (event) => event.waitUntil(install()));
 self.addEventListener('activate', (event) => event.waitUntil(activate()));
 self.addEventListener('message', (event) => {
   if (event.data === 'use') event.waitUntil(self.skipWaiting());
-  else if (event.data === 'desktop') event.waitUntil(keep(desktop));
+  else event.waitUntil(keep(more[event.data]));
 });
 self.addEventListener('fetch', (event) => {
   const { method, mode, url } = event.request;
@@ -63,4 +65,5 @@ self.addEventListener('fetch', (event) => {
   if (method !== 'GET' || origin !== location.origin || !pathname.startsWith(BASE)) return;
   if (mode !== 'navigate') event.respondWith(answer(event.request, pathname));
   else if (pathname === BASE || pathname === `${BASE}index.html`) event.respondWith(page());
+  else if (pathname === `${BASE}studio/`) event.respondWith(page(event.request, `${pathname}index.html`));
 });

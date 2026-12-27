@@ -5,7 +5,7 @@ import { readLabels, writeLabels } from '../engine/labels.ts';
 import { type Diagnostic, type SourceFile } from '../engine/source.ts';
 import { splitTableFile, TABLE_KINDS, VALID_FROM, VALID_TO, writeTableFile, type FieldDesign } from '../engine/tables.ts';
 import { EXTENDED, typeName, type ExtendedType } from '../engine/types.ts';
-import { ObjectFile, type Path } from './object-file.ts';
+import { ObjectFile, parentOf, type Path } from './object-file.ts';
 
 /** An object as the engine needs it. */
 export interface Source {
@@ -36,9 +36,10 @@ export interface EngineFiles {
 
 const BASE: Record<string, string> = { String: 'str', Int: 'int', Int64: 'int64', Real: 'real', Date: 'date', UtcDateTime: 'utcdatetime', Guid: 'guid', Container: 'container', Time: 'int', Enum: 'enum' };
 const systemTypes = new Map(EXTENDED.map((t): [string, ExtendedType] => [t.name.toLowerCase(), t]));
-const systemEnums = new Set(SYSTEM_ENUMS.map((e) => e.name.toLowerCase()));
 
-export const baseOf = (type: string): string => type.replace(/^AxEdt|^AxTableField/, '');
+const baseOf = (type: string): string => type.replace(/^AxEdt|^AxTableField/, '');
+/** What a field or a data type is in the code: AxTableFieldString is a str. */
+export const codeType = (type: string): string => BASE[baseOf(type)] ?? '';
 
 /** What a data type comes down to. type is as in the code: str 20, real, enum NoYes. */
 export interface Resolved {
@@ -115,7 +116,7 @@ export function engineFiles(sources: Source[], labels: { id: string; name: strin
         return found ? [{ id, name, kind: 'edt', text: found.type }] : [];
       }
       case 'AxTable':
-        return [{ id, name, kind: 'table', text: tableText(file, code, types) }];
+        return [{ id, name, kind: 'table', text: tableText(id, file, code, types) }];
     }
   });
   files.push(...labels.map(({ id, name, text }): SourceFile => ({ id, name, kind: 'label', text: writeLabels(readLabels(text)) })));
@@ -132,13 +133,18 @@ function enumText(file: ObjectFile): string {
   });
 }
 
-function tableText(file: ObjectFile, code: string, types: DataTypes): string {
+function tableText(id: string, file: ObjectFile, code: string, types: DataTypes): string {
   const fields = file.list('', 'Fields').map((p): FieldDesign => {
     const edt = file.value(p, 'ExtendedDataType');
+    const base = BASE[baseOf(file.typeOf(p))];
+    const found = edt ? types.of(edt)?.type.split(' ')[0] : undefined;
+    if (found && base && found !== base) types.problems.push({ id, path: p, tag: 'ExtendedDataType', message: `The field ${file.value(p, 'Name')} is ${aWord(base)}, but the data type ${edt} is ${aWord(found)}. Choose another data type, or make a field of that type.` });
+    if (base === 'enum' && !edt && !file.value(p, 'EnumType')) types.problems.push({ id, path: p, tag: 'EnumType', message: `The field ${file.value(p, 'Name')} needs an enum. Choose one as its Enum Type.` });
     return { name: file.value(p, 'Name'), type: edt || basicType(file, p), label: file.value(p, 'Label') || (edt && types.of(edt)?.label) || '', mandatory: file.isYes(p, 'Mandatory') };
   });
   const periods = /^(date|utcdatetime)$/i.exec(file.value('', 'ValidTimeStateFieldType'))?.[0];
   const indexes = file.list('', 'Indexes');
+  for (const p of unfinished(file)) types.problems.push({ id, path: p, tag: 'DataField', message: `Choose the Data Field that stands here in the index ${file.value(parentOf(p), 'Name')}.` });
   const key = indexes.find((p) => file.isYes(p, 'ValidTimeStateKey'));
   // F&O adds these two fields itself.
   if (periods) for (const name of [VALID_FROM, VALID_TO]) if (!fields.some((f) => f.name.toLowerCase() === name.toLowerCase())) fields.push({ name, type: periods.toLowerCase(), label: '', mandatory: true });
@@ -159,6 +165,9 @@ function tableText(file: ObjectFile, code: string, types: DataTypes): string {
   });
 }
 
+/** The fields of indexes that nobody has chosen yet. */
+const unfinished = (file: ObjectFile): Path[] => file.list('', 'Indexes').flatMap((p) => file.list(p, 'Fields')).filter((f) => !file.value(f, 'DataField'));
+
 /** The type of a field without a data type. */
 function basicType(file: ObjectFile, path: Path): string {
   const base = BASE[baseOf(file.typeOf(path))] ?? 'str';
@@ -169,7 +178,7 @@ function basicType(file: ObjectFile, path: Path): string {
 
 /** Turns what the engine says about its files into places in the objects. */
 export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], sources: Source[]): Problem[] {
-  return diagnostics.map((d): Problem => {
+  return diagnostics.flatMap((d): Problem | Problem[] => {
     const { file: id, message, line, col } = d;
     const file = sources.find((s) => s.id === id)?.file;
     const text = files.find((f) => f.id === id)?.text ?? '';
@@ -183,8 +192,8 @@ export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], sourc
     const row = line - first;
     if (row < 1) return { id, message, path: '' };
     const path = row < fields ? `Fields/${row - 1}` : `Indexes/${row - fields - 1}`;
+    // Such an index has its own message already.
+    if (unfinished(file).some((f) => parentOf(f) === path)) return [];
     return { id, message, path: file.has(path) ? path : '' };
   });
 }
-
-export const isSystemEnum = (name: string): boolean => systemEnums.has(name.toLowerCase());

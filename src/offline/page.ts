@@ -14,8 +14,8 @@ export function onInstallable(tell: (install: (() => void) | undefined) => void)
   addEventListener('appinstalled', () => tell(undefined));
 }
 
-/** Keeps the page on the computer. With a new version it calls onUpdate. Nothing changes before use() or a later visit. */
-export async function startOffline(needsDesktopEditor: boolean, onUpdate: (use: () => void) => void): Promise<void> {
+/** Keeps the page on the computer. more: the lists of files that not everybody needs, desktop and studio. With a new version it calls onUpdate. Nothing changes before use() or a later visit. */
+export async function startOffline(more: string[], onUpdate: (use: () => void) => void): Promise<void> {
   // While somebody works on the playground itself, an old file must never come out of a cache.
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   const { serviceWorker } = navigator;
@@ -34,5 +34,6 @@ export async function startOffline(needsDesktopEditor: boolean, onUpdate: (use: 
     if (!worker || !registration.active) return;
     worker.addEventListener('statechange', () => worker.state === 'installed' && tell(worker));
   });
-  if (needsDesktopEditor) (await serviceWorker.ready).active?.postMessage('desktop');
+  const { active } = await serviceWorker.ready;
+  for (const list of more) active?.postMessage(list);
 }
