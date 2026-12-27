@@ -47,14 +47,16 @@ test('export and import into an empty browser give the same solution, byte for b
     'CustLoans/CustLoans/AxEnum/CustLoanStatus.xml',
     'CustLoans/CustLoans/AxTable/CustLoanTable.xml',
   ]);
-  const zip = await writeZip(entries);
+  // The file has the time in it, in steps of two seconds.
+  const time = new Date();
+  const zip = await writeZip(entries, time);
   const { info, objects, left } = importSolution(await readZip(zip), 'Other');
   assert.deepEqual(left, []);
   const copy = new Solution(info, objects);
   assert.deepEqual(content(copy), content(solution));
   assert.notEqual(copy.info.id, solution.info.id);
   // The export of the copy is the same file.
-  assert.deepEqual(await writeZip(exportSolution(copy)), zip);
+  assert.deepEqual(await writeZip(exportSolution(copy), time), zip);
 });
 
 test('one project can go out alone', () => {
