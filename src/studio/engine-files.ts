@@ -1,6 +1,7 @@
 // Gives the objects of a solution to the engine, in the files that it knows. The XML stays the truth: these files are made new each time.
 
 import { writeEnumFile, SYSTEM_ENUMS } from '../engine/enums.ts';
+import { readLabels, writeLabels } from '../engine/labels.ts';
 import { type Diagnostic, type SourceFile } from '../engine/source.ts';
 import { splitTableFile, TABLE_KINDS, VALID_FROM, VALID_TO, writeTableFile, type FieldDesign } from '../engine/tables.ts';
 import { EXTENDED, typeName, type ExtendedType } from '../engine/types.ts';
@@ -99,7 +100,7 @@ export class DataTypes {
 const aWord = (word: string): string => `${/^[aeiu]/.test(word) ? 'an' : 'a'} ${word}`;
 
 /** The files for the engine. The id of each one is that of its object. */
-export function engineFiles(sources: Source[]): EngineFiles {
+export function engineFiles(sources: Source[], labels: { id: string; name: string; text: string }[] = []): EngineFiles {
   const types = new DataTypes(sources);
   const files = sources.flatMap((source): SourceFile[] => {
     const { id, name, file } = source;
@@ -117,6 +118,7 @@ export function engineFiles(sources: Source[]): EngineFiles {
         return [{ id, name, kind: 'table', text: tableText(file, code, types) }];
     }
   });
+  files.push(...labels.map(({ id, name, text }): SourceFile => ({ id, name, kind: 'label', text: writeLabels(readLabels(text)) })));
   return { files, problems: types.problems };
 }
 

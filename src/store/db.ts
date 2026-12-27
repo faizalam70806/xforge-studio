@@ -13,35 +13,29 @@ const VERSION = 3;
 
 type Message = { t: 'items'; change: Change } | { t: 'data'; project: string } | { t: 'versions'; file: string };
 
-export class Database {
-  private readonly db: IDBDatabase;
-  private readonly channel = 'BroadcastChannel' in globalThis ? new BroadcastChannel(NAME) : undefined;
+export function openStorage(name: string, version: number, upgrade: (db: IDBDatabase, from: number) => void): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, version);
+    request.onupgradeneeded = ({ oldVersion }) => upgrade(request.result, oldVersion);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Another tab keeps the storage busy'));
+  });
+}
 
-  private constructor(db: IDBDatabase) {
+/** What the storage of the playground and that of Studio have in common. M: what it tells the other tabs. */
+export class Stores<M> {
+  protected readonly db: IDBDatabase;
+  private readonly channel: BroadcastChannel | undefined;
+
+  constructor(db: IDBDatabase) {
     this.db = db;
+    this.channel = 'BroadcastChannel' in globalThis ? new BroadcastChannel(db.name) : undefined;
     // A newer version of the page in another tab may need to change the storage.
     db.onversionchange = () => db.close();
   }
 
-  static open(): Promise<Database> {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(NAME, VERSION);
-      request.onupgradeneeded = ({ oldVersion }) => {
-        const { result } = request;
-        if (oldVersion < 1) result.createObjectStore('items', { keyPath: 'id' });
-        if (oldVersion < 2) {
-          result.createObjectStore('data');
-          result.createObjectStore('versions', { keyPath: ['file', 'at'] });
-        }
-        if (oldVersion < 3) result.createObjectStore('folders');
-      };
-      request.onsuccess = () => resolve(new Database(request.result));
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Error('Another tab keeps the storage busy'));
-    });
-  }
-
-  private read<T>(store: string, ask: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  protected read<T>(store: string, ask: (s: IDBObjectStore) => IDBRequest): Promise<T> {
     return new Promise((resolve, reject) => {
       const request = ask(this.db.transaction(store).objectStore(store));
       request.onsuccess = () => resolve(request.result as T);
@@ -49,7 +43,7 @@ export class Database {
     });
   }
 
-  private write(store: string, message: Message | undefined, work: (s: IDBObjectStore) => void): Promise<void> {
+  protected write(store: string, message: M | undefined, work: (s: IDBObjectStore) => void): Promise<void> {
     return new Promise((resolve, reject) => {
       const transaction = this.db.transaction(store, 'readwrite');
       work(transaction.objectStore(store));
@@ -59,6 +53,23 @@ export class Database {
       };
       transaction.onerror = transaction.onabort = () => reject(transaction.error);
     });
+  }
+
+  onRemoteChange(listener: (message: M) => void): void {
+    if (this.channel) this.channel.onmessage = (e: MessageEvent<M>) => listener(e.data);
+  }
+}
+
+export class Database extends Stores<Message> {
+  static async open(): Promise<Database> {
+    return new Database(await openStorage(NAME, VERSION, (db, from) => {
+      if (from < 1) db.createObjectStore('items', { keyPath: 'id' });
+      if (from < 2) {
+        db.createObjectStore('data');
+        db.createObjectStore('versions', { keyPath: ['file', 'at'] });
+      }
+      if (from < 3) db.createObjectStore('folders');
+    }));
   }
 
   load(): Promise<Item[]> {
@@ -123,28 +134,24 @@ export class Database {
       transaction.onerror = transaction.onabort = () => reject(transaction.error);
     });
   }
-
-  onRemoteChange(listener: (message: Message) => void): void {
-    if (this.channel) this.channel.onmessage = (e: MessageEvent<Message>) => listener(e.data);
-  }
 }
 
 /** Collects changes and writes them together, a moment after the last one. */
-export class Saver {
-  private readonly put = new Map<string, Item>();
+export class Saver<T extends { id: string } = Item> {
+  private readonly put = new Map<string, T>();
   private readonly remove = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private writing = 0;
   private last = Promise.resolve(true);
-  private readonly db: Database;
+  private readonly db: { save(change: { put: T[]; remove: string[] }): Promise<void> };
   private readonly report: (state: 'saving' | 'saved' | 'failed') => void;
 
-  constructor(db: Database, report: (state: 'saving' | 'saved' | 'failed') => void) {
+  constructor(db: Saver<T>['db'], report: (state: 'saving' | 'saved' | 'failed') => void) {
     this.db = db;
     this.report = report;
   }
 
-  add(change: Change): void {
+  add(change: { put: T[]; remove: string[] }): void {
     for (const item of change.put) {
       this.put.set(item.id, item);
       this.remove.delete(item.id);
