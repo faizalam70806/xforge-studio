@@ -74,7 +74,7 @@ const SOURCE_CLASS = 'FormDataSource';
 const BUTTON_CLASS = 'FormButtonControl';
 
 /** The name of the variable for the record. The one with _ds behind it is the data source. */
-const sourceOf = (form: FormDesign): string => form.source || form.table;
+export const sourceOf = (form: FormDesign): string => form.source || form.table;
 
 export const splitFormFile = splitFile;
 
@@ -143,7 +143,7 @@ export function parseForm(file: SourceFile, bag: DiagnosticBag): FormInfo {
 const isNamed = (decl: ClassDecl, attribute: string): boolean => decl.attributes.some((a) => a.name.toLowerCase().replace(/attribute$/, '') === attribute);
 
 /** The classes of a form file: the form with its variables for the record, the data source and the buttons, and one class for each class inside. */
-export function formDecls(file: SourceFile, form: FormInfo, classes: ClassDecl[], bag: DiagnosticBag): ClassDecl[] {
+export function formDecls(file: SourceFile, form: FormInfo, classes: ClassDecl[], bag: DiagnosticBag, extended: Set<string> = new Set()): ClassDecl[] {
   const [decl, second] = classes;
   const { settingsAt } = form;
   const at = { start: settingsAt, end: endOfLine(file.text, settingsAt) };
@@ -161,6 +161,12 @@ export function formDecls(file: SourceFile, form: FormInfo, classes: ClassDecl[]
     if (inner.has(named)) bag.add('name', `The form has the class ${c.name} already.`, c.nameStart, c.nameEnd);
     else inner.set(named, c);
   }
+  const none = { isInterface: false, attributes: [], interfaces: [], fields: [], methods: [] };
+  // An extension needs a class of its own behind the part that it extends, also when the form has no code there.
+  for (const name of [...(form.table ? [sourceOf(form)] : []), ...form.buttons.map((b) => b.name)]) {
+    const key = name.toLowerCase();
+    if (extended.has(`${file.name}.${name}`.toLowerCase()) && !inner.has(key)) inner.set(key, { ...none, name, modifiers: [], nameStart: at.start, nameEnd: at.end, start: at.start, end: at.start });
+  }
   const hidden = (name: string): TypeRef => ({ name, isHidden: true, ...at });
   const variable = (name: string, type: string): FieldDecl => ({ ...fieldDecl(name, at.start, at.end), type: hidden(type) });
   const typeOf = (name: string, usual: string): string => (inner.has(name.toLowerCase()) ? `${file.name}.${inner.get(name.toLowerCase())!.name}` : usual);
@@ -171,7 +177,6 @@ export function formDecls(file: SourceFile, form: FormInfo, classes: ClassDecl[]
       return { ...fieldDecl(b.name, where.start, where.end), type: hidden(typeOf(b.name, BUTTON_CLASS)) };
     }),
   ];
-  const none = { isInterface: false, attributes: [], interfaces: [], fields: [], methods: [] };
   return [
     {
       ...none, ...(decl ?? { name: file.name, nameStart: 0, nameEnd: 1, modifiers: ['public'], start: 0, end: 1 }),
@@ -257,11 +262,13 @@ export function formCode(symbols: ProjectSymbols, cls: ClassSymbol): FormCode | 
 
 /** The variable of the form with this name, for the code of a class inside of it. */
 export function outerField(symbols: ProjectSymbols, cls: ClassSymbol | undefined, key: string): { form: ClassSymbol; field?: ReturnType<typeof findField>; link: number } | undefined {
-  const form = cls?.decl.outer ? symbols.classes.get(cls.decl.outer.toLowerCase()) : undefined;
-  if (!form) return undefined;
+  // An extension of a data source or a button only knows element. The variables of the form are behind it.
+  const own = cls?.target ?? cls;
+  const form = own?.decl.outer ? symbols.classes.get(own.decl.outer.toLowerCase()) : undefined;
+  if (!form || (cls!.target && key !== 'element')) return undefined;
   const field = key === 'element' ? undefined : findField(form, key);
   if (key !== 'element' && !field) return undefined;
-  return { form, field, link: objectFields(cls!).findIndex((f) => f.name === 'playgroundForm') };
+  return { form, field, link: objectFields(own!).findIndex((f) => f.name === 'playgroundForm') };
 }
 
 /** The places in the code of a form that name its table: the record, the class of the data source, and the word in front of _ds. */

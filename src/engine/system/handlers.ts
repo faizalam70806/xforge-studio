@@ -4,7 +4,8 @@
 import type { Attribute, ClassDecl, MethodDecl } from '../ast.ts';
 import { BUILTINS } from '../builtins.ts';
 import type { FileUnit } from '../checker.ts';
-import { findAttribute, nameArgument, systemMember } from '../classes.ts';
+import { findAttribute, formPart, nameArgument, systemMember } from '../classes.ts';
+import { sourceOf } from '../forms.ts';
 import type { DiagnosticBag, SourceFile } from '../source.ts';
 import { typeName } from '../types.ts';
 
@@ -40,6 +41,32 @@ export const EVENTS: Record<string, { before: string; after: string; parameters:
   modifiedField: { before: 'ModifyingField', after: 'ModifiedField', parameters: 'FieldId _field', returns: 'void', args: 'ModifyFieldEventArgs' },
 };
 
+/** The events of a form and its parts, each around a method. Microsoft's enums have more names. Those say Not supported yet. */
+export interface FormEvents {
+  by: string;
+  type: string;
+  sender: string;
+  args: string;
+  methods: Record<string, { returns?: string; parameters?: string; before?: string; after?: string }>;
+}
+const CHECK = { returns: 'boolean' };
+export const FORM_EVENTS: Record<'FormEventHandler' | 'FormDataSourceEventHandler' | 'FormControlEventHandler', FormEvents> = {
+  FormEventHandler: {
+    by: 'formStr', type: 'FormEventType', sender: 'FormRun', args: 'FormEventArgs',
+    methods: { init: { before: 'Initializing', after: 'Initialized' }, run: { after: 'PostRun' }, close: { before: 'Closing' } },
+  },
+  FormDataSourceEventHandler: {
+    by: 'formDataSourceStr', type: 'FormDataSourceEventType', sender: 'FormDataSource', args: 'FormDataSourceEventArgs',
+    methods: {
+      init: { after: 'Initialized' }, executeQuery: { before: 'QueryExecuting', after: 'QueryExecuted' }, active: { returns: 'int', after: 'Activated' }, initValue: { after: 'InitValue' },
+      create: { parameters: 'boolean _append', before: 'Creating', after: 'Created' }, validateWrite: { ...CHECK, before: 'ValidatingWrite', after: 'ValidatedWrite' }, write: { before: 'Writing', after: 'Written' },
+      validateDelete: { ...CHECK, before: 'ValidatingDelete', after: 'ValidatedDelete' }, delete: { before: 'Deleting', after: 'Deleted' }, refresh: { after: 'Refreshed' }, reread: { after: 'Reread' },
+    },
+  },
+  FormControlEventHandler: { by: 'formControlStr', type: 'FormControlEventType', sender: 'FormControl', args: 'FormControlEventArgs', methods: { clicked: { before: 'Clicking', after: 'Clicked' } } },
+};
+type FormHandler = keyof typeof FORM_EVENTS;
+
 export interface Generated {
   file: SourceFile;
   /** Puts what is wrong with the written code where the handlers are. */
@@ -50,11 +77,39 @@ export function writeHandlers(units: FileUnit[]): Generated | undefined {
   const around = new Map<string, Around>();
   const events = new Map<string, Map<string, { before: Handler[]; after: Handler[] }>>();
   const all: Handler[] = [];
+  const ofForms = new Map<string, { target: string; name: FormHandler; methods: Map<string, { before: Handler[]; after: Handler[] }> }>();
   const classes = new Map(units.flatMap((u) => u.ast.classes.map((c): [string, { decl: ClassDecl; unit: FileUnit }] => [(u.table ? u.name : c.name).toLowerCase(), { decl: c, unit: u }])));
 
   for (const { ast, bag } of units) {
     for (const cls of ast.classes) {
       for (const method of cls.methods) {
+        for (const name of Object.keys(FORM_EVENTS) as FormHandler[]) {
+          const attribute = findAttribute(method.attributes, name);
+          if (!attribute) continue;
+          const wrong = (message: string): void => bag.add('name', message, attribute.start, attribute.end);
+          const { by, type, sender, args, methods } = FORM_EVENTS[name];
+          const part = formPart(attribute.args[0]);
+          const [, value] = attribute.args;
+          if (!method.modifiers.includes('static')) wrong(`A method with ${name} must be static.`);
+          else if (part?.by !== by.toLowerCase() || value?.k !== 'staticMember' || value.cls.toLowerCase() !== type.toLowerCase()) wrong(`${name} needs ${by}(${by === 'formStr' ? 'Form' : 'Form, Name'}) and a value such as ${type}::${Object.values(methods).at(-1)!.after ?? 'Closing'}.`);
+          else if (method.params.length !== 2) wrong(`${method.name} needs two parameters: ${sender} sender, ${args} e.`);
+          else {
+            const form = units.find((u) => u.form && u.name.toLowerCase() === part.form.toLowerCase())?.form;
+            const known = form && (name === 'FormEventHandler' ? [''] : name === 'FormControlEventHandler' ? form.buttons.map((b) => b.name) : form.table ? [sourceOf(form)] : []);
+            const event = Object.entries(methods).find(([, e]) => [e.before, e.after].some((x) => x?.toLowerCase() === value.name.toLowerCase()));
+            if (!known) wrong(`The form ${part.form} does not exist in this project. If it belongs to Dynamics 365, it is not supported yet.`);
+            else if (!known.some((n) => n.toLowerCase() === part.part.toLowerCase())) wrong(`The form ${part.form} has no ${name === 'FormControlEventHandler' ? 'button' : 'data source'} ${part.part}.`);
+            else if (!event) bag.unsupported(`${type}::${value.name}`, value.start, value.end);
+            else {
+              const target = `${by}(${part.form}${part.part ? `, ${part.part}` : ''})`;
+              const entry = ofForms.get(target.toLowerCase()) ?? ofForms.set(target.toLowerCase(), { target, name, methods: new Map() }).get(target.toLowerCase())!;
+              const place = entry.methods.get(event[0]) ?? entry.methods.set(event[0], { before: [], after: [] }).get(event[0])!;
+              const handler: Handler = { call: `${cls.name}::${method.name}`, attribute, bag };
+              (event[1].before?.toLowerCase() === value.name.toLowerCase() ? place.before : place.after).push(handler);
+              all.push(handler);
+            }
+          }
+        }
         for (const name of ['PreHandlerFor', 'PostHandlerFor', 'DataEventHandler'] as const) {
           const attribute = findAttribute(method.attributes, name);
           if (!attribute) continue;
@@ -130,6 +185,9 @@ export function writeHandlers(units: FileUnit[]): Generated | undefined {
     parts.push(`[ExtensionOf(${list[0].isTable ? 'tableStr' : 'classStr'}(${owner}))]\nfinal class ${owner}PlaygroundHandlers_Extension\n{\n${methods.join('\n')}}\n`);
   }
   for (const [table, list] of events) parts.push(`static class ${eventsOf(table)}\n{\n${[...list].map(([method, h]) => raise(table, method, h)).join('\n')}}\n`);
+  for (const { target, name, methods } of ofForms.values()) {
+    parts.push(`[ExtensionOf(${target})]\nfinal class ${target.replace(/\W+/g, '')}PlaygroundHandlers_Extension\n{\n${[...methods].map(([method, h]) => raiseForm(name, method, h)).join('\n')}}\n`);
+  }
   return {
     file: { id: HANDLER_FILE, name: 'handlers', text: parts.join('\n') },
     report: (bag) => {
@@ -187,4 +245,21 @@ function raise(table: string, method: string, { before, after }: { before: Handl
     ...(isCheck ? ['return playgroundResult;'] : []),
   ];
   return `    public static ${returns} ${method}(${table} _record${parameters ? `, ${parameters}` : ''})\n    {\n${lines.map((l) => `        ${l}\n`).join('')}    }\n`;
+}
+
+/** Chain of Command around a method of a form or of a part of it. */
+function raiseForm(name: FormHandler, method: string, { before, after }: { before: Handler[]; after: Handler[] }): string {
+  const { args, methods } = FORM_EVENTS[name];
+  const { returns = 'void', parameters = '' } = methods[method];
+  const isCheck = returns === 'boolean';
+  const next = `next ${method}(${parameters.split(' ')[1] ?? ''})`;
+  const kind = isCheck ? args.replace('Event', 'CancelEvent') : args;
+  const lines = [
+    ...(before.length ? [`${kind} playgroundBefore = new ${kind}();`, ...before.map((h) => `${h.call}(this, playgroundBefore);`)] : []),
+    returns === 'void' ? `${next};` : `${returns} playgroundResult = ${next};`,
+    ...(isCheck && before.length ? ['playgroundResult = playgroundResult && !playgroundBefore.playgroundIsCancelled;'] : []),
+    ...(after.length ? [`${args} playgroundAfter = new ${args}();`, ...after.map((h) => `${h.call}(this, playgroundAfter);`)] : []),
+    ...(returns === 'void' ? [] : ['return playgroundResult;']),
+  ];
+  return `    public ${returns} ${method}(${parameters})\n    {\n${lines.map((l) => `        ${l}\n`).join('')}    }\n`;
 }

@@ -174,13 +174,42 @@ export const FORM_SOURCES: Record<string, string> = {
     }
 }
 `,
-  FormButtonControl: `public class FormButtonControl
+  FormControl: `public class FormControl
 {
     FormRun playgroundForm;
     str playgroundName;
-    str playgroundText;
     boolean playgroundIsOff;
     boolean playgroundIsHidden;
+
+    public str name()
+    {
+        return playgroundName;
+    }
+
+    /** The form that has the control. */
+    public FormRun formRun()
+    {
+        return playgroundForm;
+    }
+
+    /** With false, nobody can press the button. */
+    public boolean enabled(boolean _enabled = !playgroundIsOff)
+    {
+        playgroundIsOff = !_enabled;
+        return !playgroundIsOff;
+    }
+
+    /** With false, the form does not show the button. */
+    public boolean visible(boolean _visible = !playgroundIsHidden)
+    {
+        playgroundIsHidden = !_visible;
+        return !playgroundIsHidden;
+    }
+}
+`,
+  FormButtonControl: `public class FormButtonControl extends FormControl
+{
+    str playgroundText;
     str playgroundTarget;
 
     /** Runs when somebody presses the button. One with a menu item opens its form. */
@@ -203,30 +232,36 @@ export const FORM_SOURCES: Record<string, string> = {
         }
     }
 
-    public str name()
-    {
-        return playgroundName;
-    }
-
     /** Gives the text of the button, or sets it. */
     public str text(str _text = playgroundText)
     {
         playgroundText = _text;
         return playgroundText;
     }
+}
+`,
+  // The arguments of the event handlers of forms.
+  FormEventArgs: `public class FormEventArgs
+{
+}
+`,
+  FormControlEventArgs: `public class FormControlEventArgs
+{
+}
+`,
+  FormDataSourceEventArgs: `public class FormDataSourceEventArgs
+{
+}
+`,
+  FormDataSourceCancelEventArgs: `public class FormDataSourceCancelEventArgs extends FormDataSourceEventArgs
+{
+    public boolean playgroundIsCancelled;
 
-    /** With false, nobody can press the button. */
-    public boolean enabled(boolean _enabled = !playgroundIsOff)
+    /** With true, the answer of the validate method is false. */
+    public boolean cancel(boolean _cancel = playgroundIsCancelled)
     {
-        playgroundIsOff = !_enabled;
-        return !playgroundIsOff;
-    }
-
-    /** With false, the form does not show the button. */
-    public boolean visible(boolean _visible = !playgroundIsHidden)
-    {
-        playgroundIsHidden = !_visible;
-        return !playgroundIsHidden;
+        playgroundIsCancelled = _cancel;
+        return playgroundIsCancelled;
     }
 }
 `,

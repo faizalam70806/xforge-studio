@@ -190,7 +190,7 @@ export function dispatchTable(cls: ClassSymbol): Record<string, number> {
 const ATTRIBUTES = new Map(
   [
     'DataContract', 'DataMember', 'ExtensionOf', 'Hookable', 'Replaceable', 'SubscribesTo', 'SysEntryPoint', 'SysObsolete', 'SysTestMethod', 'Wrappable',
-    'DataEventHandler', 'PreHandlerFor', 'PostHandlerFor', 'SysOperationLabel', 'SysOperationHelpText', 'SysOperationDisplayOrder',
+    'DataEventHandler', 'PreHandlerFor', 'PostHandlerFor', 'FormEventHandler', 'FormDataSourceEventHandler', 'FormControlEventHandler', 'SysOperationLabel', 'SysOperationHelpText', 'SysOperationDisplayOrder',
     // These say something to parts of F&O that the playground does not have, so they change nothing here.
     'SysClientCacheDataMethod', 'SysClientAccessibleDataMethod', 'SysObsoleteAttribute', 'SysTestTarget', 'SysTestGranularity', 'SysTestCategory', 'SysTestPriority', 'SuppressBPWarning', 'Hidden', 'SysCodeOwner',
   ].map(
@@ -217,6 +217,14 @@ export function attributeFlag(list: Attribute[], name: string): boolean | undefi
 export function nameArgument(e: Expr | undefined, position = 0): { by: string; name: string } | undefined {
   const arg = e?.k === 'call' ? e.args[position] : undefined;
   return e?.k === 'call' && arg?.k === 'name' ? { by: e.name.toLowerCase(), name: arg.name } : undefined;
+}
+
+/** formStr(F), formDataSourceStr(F, Source) or formControlStr(F, Button). key: the class that has the code of that part. */
+export function formPart(e: Expr | undefined): { by: string; form: string; part: string; key: string } | undefined {
+  const form = nameArgument(e);
+  if (form?.by === 'formstr') return { by: form.by, form: form.name, part: '', key: form.name.toLowerCase() };
+  const part = form?.by === 'formdatasourcestr' || form?.by === 'formcontrolstr' ? nameArgument(e, 1) : undefined;
+  return part && { by: part.by, form: form!.name, part: part.name, key: `${form!.name}.${part.name}`.toLowerCase() };
 }
 
 export function systemClass(name: string): string | undefined {

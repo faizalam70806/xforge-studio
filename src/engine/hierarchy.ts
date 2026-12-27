@@ -5,7 +5,7 @@ import { BUILTINS, builtinSignature, memberIndex, SYSTEM_CLASSES } from './built
 import { findType } from './clr/check.ts';
 import { sameParameters, type FileUnit, type ProjectSymbols } from './checker.ts';
 import {
-  ancestors, attributeFlag, EXTENDABLE, findAttribute, findMethod, nameArgument, originalMethod, systemAttribute, systemMember, type ClassSymbol, type Found,
+  ancestors, attributeFlag, EXTENDABLE, findAttribute, findMethod, formPart, nameArgument, originalMethod, systemAttribute, systemMember, type ClassSymbol, type Found,
 } from './classes.ts';
 import { endOfLine, RELATION, relationOf } from './tables.ts';
 import { sameType, typeName, type Type } from './types.ts';
@@ -157,14 +157,20 @@ function extension(symbols: ProjectSymbols, cls: ClassSymbol, { bag, uses }: Fil
   const { decl } = cls;
   const attribute = findAttribute(decl.attributes, 'ExtensionOf');
   if (!attribute) return;
+  const part = formPart(attribute.args[0]);
   const target = nameArgument(attribute.args[0]);
   const at = attribute.args[0] ?? attribute;
   if (!target) return bag.add('syntax', 'ExtensionOf needs the name of a class, such as ExtensionOf(classStr(Shop)).', at.start, at.end);
-  if (target.by !== 'classstr' && target.by !== 'tablestr') return bag.unsupported(`ExtensionOf(${target.by}(...))`, at.start, at.end);
+  if (!part && target.by !== 'classstr' && target.by !== 'tablestr') return bag.unsupported(`ExtensionOf(${target.by}(...))`, at.start, at.end);
   if (!decl.modifiers.includes('final')) bag.add('name', 'A class with ExtensionOf must be final.', decl.nameStart, decl.nameEnd);
   if (!/_Extension$/i.test(decl.name)) bag.add('name', 'The name of a class with ExtensionOf must end with _Extension.', decl.nameStart, decl.nameEnd);
   if (decl.base) bag.add('name', 'A class with ExtensionOf cannot extend another class.', decl.base.start, decl.base.end);
-  const found = symbols.classes.get(target.name.toLowerCase());
+  const found = symbols.classes.get(part?.key ?? target.name.toLowerCase());
+  if (part) {
+    const what = part.by === 'formdatasourcestr' ? 'data source' : 'button';
+    if (!symbols.classes.get(part.form.toLowerCase())?.form) return bag.add('unknown', missing(`form ${part.form}`), at.start, at.end);
+    if (!found || (part.part && (found.decl.base?.name === 'FormDataSource') !== (what === 'data source'))) return bag.add('name', `The form ${part.form} has no ${what} ${part.part}.`, at.start, at.end);
+  } else if (found?.form) return bag.add('name', `${found.name} is a form. Use formStr(${found.name}).`, at.start, at.end);
   const kind = target.by === 'tablestr' ? 'table' : 'class';
   if (found && Boolean(found.table) !== (kind === 'table')) {
     return bag.add('name', `${found.name} is a ${found.table ? 'table. Use tableStr' : 'class. Use classStr'}(${found.name}).`, at.start, at.end);
@@ -308,6 +314,9 @@ function wrapper(cls: ClassSymbol, method: MethodDecl, { bag }: FileUnit): void 
   }
   const { method: above, owner } = other;
   const title = `${owner.name}.${above.name}`;
+  // Microsoft's page about Chain of Command: only what the class of the system has can be wrapped in a part of a form, and no static method of a form.
+  if (cls.target!.decl.outer && owner === cls.target && !originalMethod(owner.base!, method.name)) return bag.unsupported(`an extension of ${title}, which only the form has. F&O would not run it`, method.nameStart, method.nameEnd);
+  if (cls.target!.form && !above.info!.self) return report(`${title} is static, and an extension cannot wrap a static method of a form.`);
   if (level(above) === 0) return report(`${title} is private, so an extension cannot wrap it.`);
   const wrappable = attributeFlag(above.attributes, 'Wrappable');
   if (wrappable === false || attributeFlag(above.attributes, 'Hookable') === false) return report(`${title} does not allow to be wrapped.`);

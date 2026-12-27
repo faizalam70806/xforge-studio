@@ -4,7 +4,7 @@ import { BUILTINS, builtinIndex, memberIndex, SYSTEM_CLASSES, SYSTEM_OBJECTS, ty
 import type { Attribute, BinaryOp, CatchBlock, ClassDecl, Expr, FileAst, MethodDecl, Stmt, TypeRef, Variable } from './ast.ts';
 import {
   derivesFrom, EXTENDABLE, findAttribute, findField, findMethod, initializers, layout, nextMethod, originalMethod, systemMember, systemParent, tableIndexes, type ClassSymbol,
-  type FieldSymbol, type Found,
+  type FieldSymbol, type Found, ancestors, formPart
 } from './classes.ts';
 import { ClrChecker } from './clr/check.ts';
 import { isNamespace } from './clr/types.ts';
@@ -16,7 +16,7 @@ import { QueryChecker } from './select.ts';
 import { FUNCTION_HABITS, METHOD_HABITS, TEXT_HABITS, TEXT_HINTS, TYPE_HABITS } from './habits.ts';
 import { near, nearest } from './near.ts';
 import { change, isSystemFile, type DiagnosticBag, type DiagnosticCode, type Fix } from './source.ts';
-import { checkForm, formDecls, outerField, type FormInfo } from './forms.ts';
+import { checkForm, formDecls, outerField, sourceOf, type FormInfo } from './forms.ts';
 import { endOfLine, fieldDecl, fieldId, isOff, SYSTEM_FIELDS, tableDecl, type TableInfo } from './tables.ts';
 import {
   ANYTYPE, aType, BOOLEAN, CONTAINER, DATE, ERROR, EXTENDED, EXTENDED_TYPES, GUID, INT, INT64, isMembered, isNumber, isWhole, NULL, REAL, sameType, STR,
@@ -129,10 +129,11 @@ export function checkProject(units: FileUnit[]): ProjectSymbols {
       else symbols.enums.set(key, unit.enum);
     }
   }
+  const extended = new Set(units.flatMap((u) => u.ast.classes.flatMap((c) => formPart(findAttribute(c.attributes, 'ExtensionOf')?.args[0])?.key ?? [])));
   for (const unit of units) {
     const { table, form } = unit;
     if (table) unit.ast.classes = [tableDecl(unit.bag.file, table, unit.ast.classes, unit.bag)];
-    if (form) unit.ast.classes = formDecls(unit.bag.file, form, unit.ast.classes, unit.bag);
+    if (form) unit.ast.classes = formDecls(unit.bag.file, form, unit.ast.classes, unit.bag, extended);
     for (const decl of unit.ast.classes) {
       const key = decl.name.toLowerCase();
       const where = taken(key, unit);
@@ -1363,7 +1364,7 @@ export class FileChecker {
 
   /** element, which is the form, and the variables of the form for the code of its data source and buttons. */
   private outside(key: string, { start, end }: { start: number; end: number }): Expr | undefined {
-    if (key === 'element' && this.cls?.form) return this.self(start, end);
+    if (key === 'element' && (this.cls?.target ?? this.cls)?.form) return this.self(start, end);
     const found = outerField(this.symbols, this.cls, key);
     if (!found) return undefined;
     const { form, field, link } = found;
@@ -1438,7 +1439,15 @@ export class FileChecker {
    * Private members belong to their class. Protected ones also work in classes that extend it.
    * internal means the model, which is the whole project here.
    */
+  /** An extension of a form or of a part of it sees what the form has. */
+  private isInForm(owner: ClassSymbol): boolean {
+    const target = this.cls?.target;
+    const form = target?.decl.outer ? this.symbols.classes.get(target.decl.outer.toLowerCase()) : target;
+    return form?.form !== undefined && ancestors(form).includes(owner);
+  }
+
   private access(modifiers: string[], owner: ClassSymbol, name: string, start: number, end: number): void {
+    if (!modifiers.includes('private') && this.isInForm(owner)) return;
     const word = modifiers.includes('internal') ? undefined : modifiers.find((m) => m === 'private' || m === 'protected');
     if (!word || this.cls === owner) return;
     const inside = this.cls?.target ?? this.cls;
@@ -1842,6 +1851,18 @@ export class FileChecker {
           if (form?.form) return (this.use(form), text(form.name));
         }
         return first?.k === 'name' && e.args.length === 1 ? text(first.name) : wrong('a name');
+      case 'formdatasourcestr':
+      case 'formcontrolstr': {
+        const part = formPart(e);
+        if (!part || e.args.length !== 2) return wrong('a form and a name');
+        const form = this.symbols.classes.get(part.form.toLowerCase())?.form;
+        const isSource = word === 'formdatasourcestr';
+        const found = form && (isSource ? (form.table ? [sourceOf(form)] : []) : form.buttons.map((b) => b.name)).find((n) => n.toLowerCase() === part.part.toLowerCase());
+        if (found) return text(found);
+        if (!form) this.unknown(`form ${part.form}`, e.start, e.end);
+        else this.bag.add('name', `The form ${part.form} has no ${isSource ? 'data source' : 'button'} ${part.part}.`, e.start, e.end);
+        return { ...e, type: ERROR };
+      }
       case 'funcname':
         if (e.args.length) return undefined;
         if (this.method.info!.isLocal || !this.cls) return this.refuse('funcName outside of a method of a class', e);
