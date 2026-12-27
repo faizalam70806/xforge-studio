@@ -18,7 +18,7 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
-10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 3 of 6 are done, the next one is stage 4. "Next" means: the next stage. See "XFORGE Studio".
+10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 3 of 6 are done, stage 4 is in work: forms and display menu items run, extensions and Chain of Command for forms are next. "Next" means: the next stage. See "XFORGE Studio".
 
 ## XFORGE Studio
 
@@ -54,6 +54,13 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 3. Extensions of tables and forms add fields and controls. Synchronize writes the ALTER TABLE for the fields of an extension.
 4. Chain of Command works for classes, tables, forms, data sources and controls, with next. What is wrong has a message.
 5. A handler for an event comes from the Events node into a class and runs. All earlier tests pass, conformance stays at 743 right and 0 wrong, and the playground does not load more.
+
+### Stage 4, where it stands
+
+- **Done and tested**: the model of forms and display menu items (`src/studio/form-shapes.ts`, `form-code.ts`, `form-patterns.ts`), what the engine gets from them (`form-design.ts`), Start for both, and the two patterns from a right click on a table.
+- **Next**: table extensions (AxTableExtension, name `Table.Model`), whose fields, field groups, indexes and relations go into the table of the engine and into ALTER TABLE. Then form extensions (AxFormExtension), which add controls.
+- **After that**: `[ExtensionOf]` with formStr, formDataSourceStr, formDataFieldStr and formControlStr in `src/engine/hierarchy.ts`, the event handlers of forms in `src/engine/system/handlers.ts`, and "Copy event handler method" at the Events node.
+- Not looked at in a browser yet: the design tree of a form, and the FastTabs in the window.
 
 ### Stage 3 is done when
 
