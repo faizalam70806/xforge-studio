@@ -18,7 +18,7 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
-10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stage 1 of 6 is done. "Next" means: the next stage. See "XFORGE Studio".
+10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 and 2 of 6 are done. "Next" means: the next stage. See "XFORGE Studio".
 
 ## XFORGE Studio
 
@@ -41,7 +41,7 @@ Students without an F&O environment practise X++ development there as it is done
 Before each stage from 2 on, write its "done when" here and show five lines. After each stage: tests, commit, this file, show it, stop. Tests of the changed part while working, pictures only at the end.
 
 1. **Done: objects and screen.** Solutions, tables, data types, enums and classes, the design tree, Properties, code, XML in and out, Start through the engine.
-2. Build and synchronize. Build checks code and design, a click on an error opens the node (both work since stage 1). Synchronize shows the SQL in Output (CREATE TABLE, later ALTER TABLE) with DATAAREAID, PARTITION, RECID and RECVERSION. Start says when a table is not synchronized. Effects in the engine: length and label of the data type, mandatory fields and unique indexes (they work since stage 1), relations in validateField and validateWrite, delete actions. The entry "Synchronize with database" and its button come with it; until then they are left out.
+2. **Done: build and synchronize.** Build checks code and design, a click on an error opens the node. Synchronize shows the SQL in Output (CREATE TABLE, later ALTER TABLE) with DATAAREAID, PARTITION, RECID and RECVERSION. Start says when a table is not synchronized. Effects in the engine: length and label of the data type, mandatory fields, unique indexes, relations in validateField and validateWrite, delete actions.
 3. Schema explorer. Source: github.com/microsoft/CDM, folder schemaDocuments/core/operationsCommon/Tables, CC BY 4.0, a fixed commit, only files without a version in the name: 6,023 tables with fields, data types and related tables, from March 2022. The page says so, and that a real version can differ. Name source and licence on the page, in README and in NOTICE. A script makes small files that the page loads on demand, and the service worker keeps only those that were opened. Search by table or field ("which tables have ItemId?"), a page for each table, a map (the table in the middle, at most 12 related ones, the rest on request, a click moves on), the shortest path between two tables (SalesLine to CustGroup). The source names the related table but not the fields of the join: say that, never guess them. For own tables and the practice tables the fields are known: offer the finished X++ select there.
 4. Forms with their design tree and the patterns Simple List and Details Master, display menu items, then table and form extensions, Chain of Command and event handlers from the Events node.
 5. Queries, views, data entities, then roles, duties and privileges.
@@ -54,6 +54,14 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 3. **Relations count.** validateField and validateWrite are false for a value that the related table does not have (Validate = Yes), also with fixed values and with RecId, and insert() alone does not check, as Microsoft's page says.
 4. **Delete actions count.** Restricted makes validateDelete false, Cascade deletes the related rows down to the last table, through their own delete methods, also with delete_from. The property On Delete of a relation and the node Delete Actions both work.
 5. **Build finds design errors** in relations and delete actions (table, field or type wrong or missing), and a click opens the node. All old tests pass, conformance stays at 743 right and 0 wrong, the playground does not get bigger, real XppTools files stay byte for byte, and it is looked at with mouse and keyboard, light and dark.
+
+### Stage 2, checked
+
+- In the page: Start with a new table asks for Synchronize, writes CREATE TABLE and runs. A second table with a field, a relation and On Delete = Cascade: the relation without a table is an error at once, a click on it in the Error List opens the relation and its property Related Table. validateWrite is false for a loan that is not there, and deleting the loan takes the line along. Taking a field away asks first, because one row has a value there, and writes DROP COLUMN; Undo and Start write ADD. Deleting the solution takes its rows and its database away. White and dark, 1366x768, 1920x1080 and 390 px.
+- `tests/studio-relations.test.ts` (relations, delete actions, errors of the design) and `tests/studio-synchronize.test.ts` (the SQL, changes, refused rows, tables of XppTools). The T-SQL of XFORGE runs the SQL of both without an error; that is not SQL Server.
+- 438 tests pass, conformance 743 right and 0 wrong, the 339 files of XppTools are the same byte for byte. The playground loads 6,495,894 bytes on a computer, 19,247 less than before Studio.
+- Two equal rows and then a unique index: Synchronize names the value that is there twice, the table stays as it was, and the program does not start.
+- Not seen in the page, only in the tests: the error for a field that gets too short for its rows, Restricted, and the node Delete Actions.
 
 ### Stage 1, checked
 
@@ -68,6 +76,8 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - `studio/index.html`, `src/studio/main.ts`, `app.ts` (puts the window together), `studio.css`, `ui/` (tree, designer, Properties, explorers, menus, dialogs, Output).
 - `xml-tree.ts` reads XML and keeps every blank of it. `object-file.ts` is one object: properties, nodes, code. `shapes.ts` says which nodes and properties an object has, in the order of real files. `design.ts` has the sentences for the properties, `sheets.ts` what Properties shows.
 - `solution.ts` holds the objects of the open solution with Undo, `db.ts` stores them, `archive.ts` does the .zip and the copy from the playground.
+- `synchronize.ts` compares the design with the database and writes the SQL, without a page and without storage. `database.ts` keeps what the database looks like since the last time (in the store `data` of `xforge-studio`, under the id of the solution and `:schema`) and changes the rows.
+- In the engine: `relations.ts` checks relations and delete actions of a design and turns them into code, `data/related.ts` looks for related rows and says what a delete takes along. Both are for table files with `relations` or `deletes`; those of the playground have none and stay as they were.
 - `engine-files.ts` turns the objects into files for the engine and leads its errors back to the nodes. Data types go to the engine as files of the kind `edt` (`useOwnTypes` in `engine/types.ts`).
 
 ### Small decisions
@@ -80,7 +90,27 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - A phone opens an object with one touch. Under 360 px the playground has no room for the button "Studio"; its search has the command.
 - An index in a file of F&O without AllowDuplicates is unique, as real files show. The import and the export of the playground had this the wrong way round until now.
 
+- The database only has the tables of the last Synchronize, not a second copy of the rows. A program works with the design. So Start compares first and asks, where F&O would start and could stop with an SQL error.
+- A table with errors in its design waits: Synchronize says so and does the others. Synchronize for one project leaves the tables of other projects alone, but drops those that are not in the solution any more.
+- A new name for a table or a field is a new table or column, and the values of the old one go away. Synchronize asks first when there are values, and Undo does not bring them back.
+- Tables that extend each other: "Not supported yet" for their SQL, because no source shows how the database keeps them. Their rows work.
+- "Delete all rows" in the menu of a table helps when rows stand in the way of a unique index.
+
+### Sources of stage 2
+
+- Properties of tables, relations and indexes: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/dev-ref/application-explorer-aot-properties
+- Delete actions: https://learn.microsoft.com/en-us/previous-versions/dynamicsax-2012/developer/how-to-create-delete-actions, delete, doDelete and delete_from: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/dev-ref/xpp-data/xpp-delete, skipDeleteActions: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/dev-ref/xpp-data/xpp-data-perf
+- validateField, validateWrite and validateDelete: https://technet.microsoft.com/EN-US/aa625830(v=ax.60)
+- Synchronize: https://learn.microsoft.com/en-us/training/modules/customize-visual-studio-finance-operations/5-synchronize
+- System fields and indexes: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/dev-ref/system-tables and https://learn.microsoft.com/en-us/previous-versions/dynamicsax-2012/developer/indexes-overview
+- What the SQL of real databases looks like: public scripts in zhixinTeam/QLSDelivery (AX 2012) and the tests of TrudAX/D365FO-DB-Sync. Nothing is copied from them.
+
 ### Unverified for Studio
+
+- Relations: the words of the messages, that an empty field asks for nothing (also in a relation with several fields), and that validateWrite of a table looks at relations.
+- Delete actions: that delete() alone does not look at Restricted, and that related rows go before the row itself. "Not supported yet" stops these: deleting a row directly that is held with Cascade+Restricted, a cascade that comes to a row held with Restricted, and an On Delete that says something else than the delete action for the same relation.
+- Synchronize: the exact text of the statements, the order of the columns, the types for texts without an end, containers and guids, columns for the time zone of a UtcDateTime (left out), and which index is clustered. Real names of indexes also have the number of the table (I_077ACCOUNTIDX), here they do not.
+- Synchronize: what F&O does with a shorter field, another type, a new name and a table that is gone.
 
 - The place of properties that no real file has, in the order of the file: Abstract, Extends, InstanceRelationType, SupportInheritance, ValidTimeState and some more. They follow the alphabet, as the others do.
 - What a new object starts with: a new index allows duplicates, a new enum has Use Enum Value No, and the names of new items and the text of a new method.

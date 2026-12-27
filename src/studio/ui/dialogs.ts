@@ -23,6 +23,8 @@ interface FormOptions {
   typed?(values: Record<string, string>, key: string, set: (key: string, value: string) => void): void;
   /** What stands above the fields. */
   above?: HTMLElement;
+  /** Enter says yes at once. Without it and without a field, Enter means Cancel. */
+  isUsual?: boolean;
 }
 
 export function askForm(options: FormOptions): void {
@@ -68,7 +70,8 @@ export function askForm(options: FormOptions): void {
   document.body.append(dialog);
   dialog.showModal();
   const first = [...controls.values()][0];
-  if (above === undefined) first?.focus();
+  if (options.isUsual) form.querySelector<HTMLElement>('.strong')!.focus();
+  else if (above === undefined) first?.focus();
   if (first instanceof HTMLInputElement) first.select();
 }
 

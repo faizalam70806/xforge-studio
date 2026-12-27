@@ -36,10 +36,13 @@ A second page for those who want to practise development as it is done in Visual
 - **Solutions, projects and a model**, with a Solution Explorer, an Application Explorer, Properties, Output, Error List, Infolog and Data in the places that you know, for the mouse and for the keyboard.
 - **A designer for tables, data types and enums.** A table opens as a tree with its fields, field groups, indexes, relations, delete actions and methods. Properties says in one plain sentence what each property does, and which ones have no effect here.
 - **The files are the XML files of F&O.** What Studio does not know stays in the file as it was. Export gives a .zip with the folders of a model, and Import reads it again. It is not an .axpp file, because there is no public description of that format.
-- **Start** runs a class with the same engine and debugger as the playground.
+- **Build** checks the code and the design. A click on an error opens the node of the design or the line of the code.
+- **Synchronize** compares the tables with the database of the solution and shows the SQL for it: CREATE TABLE with DATAAREAID, PARTITION, RECID and RECVERSION, and ALTER TABLE after a change. It says which rows stand in the way of a unique index or of a shorter field, and asks before values go away.
+- **Start** runs a class with the same engine and debugger as the playground. It says so when a table is not synchronized.
+- **Relations and delete actions work.** validateField and validateWrite look for the related row, Restricted makes validateDelete false, and Cascade takes the related rows along.
 - **Open in Studio** in the menu of a project copies it. The project in the playground stays as it is.
 
-Studio is new. Synchronize, forms, queries, data entities and security are not there yet, and relations and delete actions have no effect yet. Nobody has built files from it in F&O.
+Studio is new. Forms, queries, data entities and security are not there yet. The SQL shows what happens to the tables; the exact statements of F&O are not public and can differ. Nobody has built files from Studio in F&O.
 
 To check that no file gets damaged, a test reads and writes the 339 tables, data types, enums and classes of [XppTools](https://github.com/TrudAX/XppTools) by Denis Trunin (MIT License) and compares every byte. These files are not part of this project; the test fetches them.
 

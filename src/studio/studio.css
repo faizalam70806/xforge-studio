@@ -745,4 +745,8 @@
   .tools .key {
     padding: 0 10px;
   }
+
+  .key.sync span {
+    display: none;
+  }
 }

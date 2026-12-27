@@ -1050,8 +1050,8 @@ export class Studio {
     const losing = changes.filter((c) => c.losing && !c.refused.length);
     if (losing.length && !isSure) {
       return askForm({
-        title: 'Some values go away', fields: [], confirm: 'Synchronize', done: () => () => void this.synchronize(only, then, true),
-        above: h('ul', { class: 'dialog-list' }, ...losing.map((c) => h('li', {}, c.kind === 'drop' ? `The table ${c.name} is not in the solution any more. Its ${count(c.losing, 'row')} will be deleted` : `${c.name}: ${c.lost.join(', ')} will be emptied in ${count(c.losing, 'row')}`))),
+        title: 'Some values go away', fields: [], confirm: 'Synchronize', text: 'Undo brings the design back, but not the values.', done: () => () => void this.synchronize(only, then, true),
+        above: h('ul', { class: 'dialog-list' }, ...losing.map((c) => h('li', {}, c.kind === 'drop' ? `The table ${c.name} is not in the solution any more. It has ${count(c.losing, 'row')}` : `${c.name}: ${c.lost.join(', ')} in ${count(c.losing, 'row')}`))),
       });
     }
     this.showPart('results');
@@ -1090,8 +1090,8 @@ export class Studio {
     if (!late.length) return true;
     this.statusText.textContent = 'Not synchronized';
     askForm({
-      title: 'Not synchronized', fields: [], confirm: 'Synchronize and start',
-      text: 'The database does not know the design of these tables yet. In Dynamics 365, the program would stop with an SQL error.',
+      title: 'Not synchronized', fields: [], confirm: 'Synchronize and start', isUsual: true,
+      text: 'The database does not know the design of these tables yet. In Dynamics 365, a program can stop with an SQL error then.',
       above: h('ul', { class: 'dialog-list' }, ...late.map((c) => h('li', {}, `${c.name}: ${c.words.join(', ')}`))),
       done: () => () => void this.synchronize(undefined, () => this.run(mode)),
     });
