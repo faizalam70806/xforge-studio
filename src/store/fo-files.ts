@@ -80,20 +80,26 @@ export function readModel(entries: Entry[]): Imported {
 }
 
 /** Puts the methods into the braces of the declaration, as Visual Studio shows them. */
+export function joinCode(declaration: string, sources: string[], empty: string): string {
+  const head = cleanCode(declaration) || empty;
+  const methods = sources.map((source) => indented(cleanCode(source))).filter((m) => m.trim());
+  const end = tokensOf(head).findLast((t) => t.word === '}')?.start ?? head.length;
+  const start = head.slice(0, end).trimEnd();
+  return `${[start + (start.endsWith('{') || !methods.length ? '' : '\n'), methods.join('\n\n'), head.slice(end)].filter((part) => part !== '').join('\n')}\n`;
+}
+
+/** Without the empty lines around it. */
+export const cleanCode = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+
 function readCode(xml: Element, empty: string): string {
   const source = child(xml, 'SourceCode');
-  const clean = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd();
-  const declaration = clean(child(source, 'Declaration')?.text ?? '') || empty;
-  const methods = childrenOf(source, 'Methods', 'Method').map((m) => indented(clean(child(m, 'Source')?.text ?? ''))).filter((m) => m.trim());
-  const end = tokensOf(declaration).findLast((t) => t.word === '}')?.start ?? declaration.length;
-  const head = declaration.slice(0, end).trimEnd();
-  return `${[head + (head.endsWith('{') || !methods.length ? '' : '\n'), methods.join('\n\n'), declaration.slice(end)].filter((part) => part !== '').join('\n')}\n`;
+  return joinCode(child(source, 'Declaration')?.text ?? '', childrenOf(source, 'Methods', 'Method').map((m) => child(m, 'Source')?.text ?? ''), empty);
 }
 
 const tokensOf = (text: string): Token[] => tokenize(text, new DiagnosticBag({ id: '', name: '', text })).tokens.filter((t) => t.kind !== 'eof');
 
 /** Moves a method so that it starts four blanks from the left. The lines of a long text stay as they are. */
-function indented(method: string, by = 4): string {
+export function indented(method: string, by = 4): string {
   const lines = method.split('\n');
   const has = lines[0].length - lines[0].trimStart().length;
   if (has === by || lines[0].startsWith('\t')) return method;
@@ -167,8 +173,9 @@ function readTable(xml: Element, edts: Map<string, Element>, lost: Set<string>, 
     ...(relation && relation !== RELATION ? { relation } : {}),
     ...(periods ? { periods: { type: periods === 'date' ? 'Date' : 'UtcDateTime', index: valueOf(key, 'Name') ?? '', gaps: mode !== 'nogap' } } : {}),
     fields,
+    // F&O writes only what is not the standard. Without the property, an index is unique.
     indexes: childrenOf(xml, 'Indexes', 'AxTableIndex').map((x) => ({
-      name: valueOf(x, 'Name') ?? '', unique: valueOf(x, 'AllowDuplicates')?.toLowerCase() === 'no', fields: childrenOf(x, 'Fields', 'AxTableIndexField').map((f) => valueOf(f, 'DataField') ?? ''),
+      name: valueOf(x, 'Name') ?? '', unique: !isYes(x, 'AllowDuplicates'), fields: childrenOf(x, 'Fields', 'AxTableIndexField').map((f) => valueOf(f, 'DataField') ?? ''),
     })),
   });
 }
@@ -257,7 +264,7 @@ export function writeModel(name: string, files: FoFile[]): Exported {
   return { entries, left };
 }
 
-interface CodeParts {
+export interface CodeParts {
   name: string;
   declaration: string;
   methods: { name: string; source: string }[];
@@ -266,19 +273,17 @@ interface CodeParts {
 /**
  * Takes a file apart into its classes and their methods. Gives back the reason when that does not work.
  * It looks only at the braces, so that code goes along that the playground cannot run.
+ * With a name for the file, loose statements become a class.
  */
-function splitCode(text: string, fileName: string): CodeParts[] | string {
+export function splitCode(text: string, fileName?: string): CodeParts[] | string {
   const tokens = tokensOf(text);
-  const usings: string[] = [];
   const classes: CodeParts[] = [];
-  let from = 0;
+  let [usesEnd, from] = [0, 0];
   let at = 0;
   while (at < tokens.length) {
     if (tokens[at].word === 'using' && tokens[at + 1]?.word !== '(') {
-      const first = tokens[at].start;
       while (tokens[at] && tokens[at].word !== ';') at++;
-      from = tokens[at]?.end ?? text.length;
-      usings.push(text.slice(first, from));
+      usesEnd = from = tokens[at]?.end ?? text.length;
       at++;
       continue;
     }
@@ -289,13 +294,15 @@ function splitCode(text: string, fileName: string): CodeParts[] | string {
     while (tokens[head] && tokens[head].word !== '{') head++;
     const end = after(tokens, head);
     if (tokens[end - 1]?.word !== '}' || head >= end - 1) return 'a { or a } is missing';
-    classes.push(splitClass(text, tokens.slice(at, end), head - at, from));
+    // What stands above the first class goes along with it.
+    classes.push(splitClass(text, tokens.slice(at, end), head - at, classes.length ? from : 0));
     from = tokens[end - 1].end;
     at = end;
   }
-  const uses = usings.length ? `${usings.join('\n')}\n\n` : '';
-  if (classes.length) return at < tokens.length ? 'it has a class and statements outside of it' : classes.map((c) => ({ ...c, declaration: uses + c.declaration }));
+  const uses = usesEnd ? `${text.slice(0, usesEnd).trim()}\n\n` : '';
+  if (classes.length) return at < tokens.length ? 'it has a class and statements outside of it' : classes.map((c, i) => (i ? { ...c, declaration: uses + c.declaration } : c));
   if (at === tokens.length) return 'it is empty';
+  if (fileName === undefined) return 'it has no class';
   // F&O starts only a class with main.
   const name = isClassName(fileName) ? fileName : fileName.replace(/\W+/g, '').replace(/^(?=\d|$)/, 'Program');
   const body = indented(text.slice(from).replace(/^(?:[ \t]*\n)+/, '').trimEnd(), 8);
@@ -376,7 +383,7 @@ function tableXml(d: TableDesign): string {
   const list = (tag: string, items: string[]): string => (items.length ? `\t<${tag}>\n${items.join('')}\t</${tag}>\n` : `\t<${tag} />\n`);
   const groups = ['AutoReport', 'AutoLookup', 'AutoIdentification', 'AutoSummary', 'AutoBrowse'].map((g) => `\t\t<AxTableFieldGroup>\n\t\t\t<Name>${g}</Name>\n\t\t\t<Fields />\n\t\t</AxTableFieldGroup>\n`);
   const isKey = (x: IndexDesign): boolean => d.periods?.index.toLowerCase() === x.name.toLowerCase();
-  const indexes = d.indexes.map((x) => `\t\t<AxTableIndex>\n\t\t\t<Name>${encode(x.name)}</Name>\n${x.unique ? '\t\t\t<AllowDuplicates>No</AllowDuplicates>\n' : ''}${isKey(x) ? `\t\t\t<AlternateKey>Yes</AlternateKey>\n\t\t\t<ValidTimeStateKey>Yes</ValidTimeStateKey>\n\t\t\t<ValidTimeStateMode>${d.periods!.gaps ? 'Gap' : 'NoGap'}</ValidTimeStateMode>\n` : ''}\t\t\t<Fields>\n${x.fields.map((f) => `\t\t\t\t<AxTableIndexField>\n\t\t\t\t\t<DataField>${encode(f)}</DataField>\n\t\t\t\t</AxTableIndexField>\n`).join('')}\t\t\t</Fields>\n\t\t</AxTableIndex>\n`);
+  const indexes = d.indexes.map((x) => `\t\t<AxTableIndex>\n\t\t\t<Name>${encode(x.name)}</Name>\n${x.unique ? '' : '\t\t\t<AllowDuplicates>Yes</AllowDuplicates>\n'}${isKey(x) ? `\t\t\t<AlternateKey>Yes</AlternateKey>\n\t\t\t<ValidTimeStateKey>Yes</ValidTimeStateKey>\n\t\t\t<ValidTimeStateMode>${d.periods!.gaps ? 'Gap' : 'NoGap'}</ValidTimeStateMode>\n` : ''}\t\t\t<Fields>\n${x.fields.map((f) => `\t\t\t\t<AxTableIndexField>\n\t\t\t\t\t<DataField>${encode(f)}</DataField>\n\t\t\t\t</AxTableIndexField>\n`).join('')}\t\t\t</Fields>\n\t\t</AxTableIndex>\n`);
   const relation = d.extends ? undefined : relationOf(d);
   return [
     optional('Label', d.label), yes('Abstract', d.abstract === true), yes('CreatedBy', d.created), yes('CreatedDateTime', d.created),
