@@ -29,6 +29,9 @@ export interface TransferHost {
   openFile(id: string): void;
 }
 
+/** The page with the designers. */
+export const STUDIO = `${import.meta.env.BASE_URL}studio/`;
+
 /** A model of somebody has some hundreds of files. The ones of Microsoft have many thousands. */
 const MAX_MODEL_FILES = 5_000;
 
@@ -154,6 +157,7 @@ export class Transfer {
   menu(project: string): MenuEntry[] {
     const link = this.folder(project);
     const zip: MenuEntry[] = [
+      { label: 'Open in Studio', icon: 'project', run: () => void this.host.save().then(() => location.assign(`${STUDIO}#project=${project}`)) },
       { label: 'Download as .zip', icon: 'download', run: () => void this.download(project) },
       { label: 'Download for F&O (.xml)', icon: 'download', run: () => void this.downloadModel(project) },
     ];

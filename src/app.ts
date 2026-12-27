@@ -35,7 +35,7 @@ import { showPalette, type PaletteItem } from './ui/palette.ts';
 import { duration, Panel, type PanelView } from './ui/panel.ts';
 import { designLines, TableCodeEditor, TableEditor, type TableChoice } from './ui/table-editor.ts';
 import { TaskView } from './ui/task-view.ts';
-import { list, Transfer } from './ui/transfer.ts';
+import { list, STUDIO, Transfer } from './ui/transfer.ts';
 import { timeOf, versionContent, VersionList, type VersionPart } from './ui/versions-view.ts';
 import { THEMES, Themes } from './ui/theme.ts';
 import { loadView, saveView, type ViewState } from './ui/view-state.ts';
@@ -338,7 +338,7 @@ export class App {
           logo(),
         ),
         h('button', { type: 'button', class: 'finder', 'aria-label': 'Find a file or a command', onclick: () => this.find() }, icon('search'), h('span', {}, 'Find a file or a command'), h('kbd', {}, isMac ? '⌘P' : 'Ctrl P')),
-        h('div', { class: 'header-end' }, this.themes.choice, this.themes.next, h('div', { class: 'keys' }, this.buildButton, this.stopButton, this.stepButton, this.runButton)),
+        h('div', { class: 'header-end' }, h('a', { class: 'key small', href: STUDIO, title: 'Tables, data types and enums with a designer, as in Visual Studio' }, 'Studio'), this.themes.choice, this.themes.next, h('div', { class: 'keys' }, this.buildButton, this.stopButton, this.stepButton, this.runButton)),
       ),
       this.explorer.element,
       splitter({ label: 'Width of the file list', direction: 'vertical', get: () => view.sidebar, set: setSidebar, sign: 1 }),
@@ -1163,6 +1163,7 @@ export class App {
       ...(this.activeItem ? [{ label: 'Copy a link to the open file', icon: 'link', run: () => void this.links.shareFile(this.view.active!) } as const] : []),
       ...(project ? [{ label: `Copy a link to the project ${project.name}`, icon: 'link', run: () => void this.links.shareProject(project.id) } as const] : []),
       ...(this.install ? [{ label: 'Install XFORGE++ as an app', icon: 'download', run: this.install } as const] : []),
+      { label: 'Go to XFORGE Studio', icon: 'project', run: () => location.assign(STUDIO) },
       { label: 'Save now', icon: 'check', keys: `${ctrl}S`, run: () => void this.saveNow() },
       ...Object.entries(VIEWS).filter(([view]) => view !== 'debug').map(([view, name]): PaletteItem => ({ label: `Show ${name}`, icon: 'table', run: () => this.panel.show(view as PanelView) })),
       ...THEMES.filter(({ theme }) => theme !== this.themes.theme).map(({ theme, name, sign }): PaletteItem => ({ label: `Use the ${name.toLowerCase()} theme`, icon: sign, run: () => this.themes.use(theme) })),
