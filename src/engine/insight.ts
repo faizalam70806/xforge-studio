@@ -11,8 +11,7 @@ import { ancestors, findField, findMethod, systemMember, type ClassSymbol, type 
 import type { Compilation } from './engine.ts';
 import { findElement } from './enums.ts';
 import { tokenize, type Token } from './lexer.ts';
-import { DiagnosticBag } from './source.ts';
-import { isSystemFile } from './system/files.ts';
+import { DiagnosticBag, isSystemFile } from './source.ts';
 import { ANYTYPE, BOOLEAN, CONTAINER, EXTENDED, INT, INT64, REAL, STR, typeName, type Type } from './types.ts';
 import { PRIMITIVE_TYPES, RESERVED } from './words.ts';
 import { WORD_HELP } from './word-help.ts';

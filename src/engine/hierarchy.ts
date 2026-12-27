@@ -10,7 +10,7 @@ import {
 import { endOfLine, RELATION, relationOf } from './tables.ts';
 import { sameType, typeName, type Type } from './types.ts';
 import { checkPeriods } from './periods.ts';
-import { isSystemFile } from './system/files.ts';
+import { isSystemFile } from './source.ts';
 import { checkViews, linkViews } from './views.ts';
 
 interface Entry {

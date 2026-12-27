@@ -15,14 +15,14 @@ import { classId, enumId, FIRST_EXTENDED, tableId } from './ids.ts';
 import { QueryChecker } from './select.ts';
 import { FUNCTION_HABITS, METHOD_HABITS, TEXT_HABITS, TEXT_HINTS, TYPE_HABITS } from './habits.ts';
 import { near, nearest } from './near.ts';
-import { change, type DiagnosticBag, type DiagnosticCode, type Fix } from './source.ts';
+import { change, isSystemFile, type DiagnosticBag, type DiagnosticCode, type Fix } from './source.ts';
 import { checkForm, formDecls, outerField, type FormInfo } from './forms.ts';
 import { endOfLine, fieldDecl, fieldId, isOff, SYSTEM_FIELDS, tableDecl, type TableInfo } from './tables.ts';
 import {
   ANYTYPE, aType, BOOLEAN, CONTAINER, DATE, ERROR, EXTENDED, EXTENDED_TYPES, GUID, INT, INT64, isMembered, isNumber, isWhole, NULL, REAL, sameType, STR,
   typeKey, typeName, UTCDATETIME, VOID, type Type,
 } from './types.ts';
-import { isSystemFile, WRITTEN_CLASSES } from './system/files.ts';
+import { WRITTEN_CLASSES } from './system/files.ts';
 import { runtimeFunctionName } from './words.ts';
 
 export type { ClassSymbol, FieldSymbol } from './classes.ts';

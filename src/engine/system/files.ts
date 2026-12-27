@@ -770,8 +770,6 @@ const FILES = new Map(Object.entries(SOURCES).map(([name, text]) => [name.toLowe
 /** The names of these classes, for the editor and for the check that no class of a project has the same one. */
 export const WRITTEN_CLASSES = new Map(Object.keys(SOURCES).map((name) => [name.toLowerCase(), name]));
 
-export const isSystemFile = (id: string): boolean => id.startsWith('system:');
-
 const WORD = /[A-Za-z_]\w*/g;
 
 /** The files that a project needs: those whose class it names, and what these use themselves. */

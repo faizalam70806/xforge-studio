@@ -3,8 +3,7 @@
 import { ancestors, systemMember, type ClassSymbol } from './classes.ts';
 import { compile, type Compilation } from './engine.ts';
 import { Scene, type Place } from './insight.ts';
-import type { SourceFile } from './source.ts';
-import { isSystemFile } from './system/files.ts';
+import { isSystemFile, type SourceFile } from './source.ts';
 import { namesOfTable, readForm } from './forms.ts';
 import { readDesign, splitTableFile } from './tables.ts';
 import { RESERVED } from './words.ts';

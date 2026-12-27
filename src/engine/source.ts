@@ -9,6 +9,9 @@ export interface SourceFile {
   kind?: 'class' | 'enum' | 'table' | 'form' | 'label' | 'sql' | 'text' | 'edt';
 }
 
+/** A class that comes with the page and is written in X++. The page itself asks this, and does not need those files for it. */
+export const isSystemFile = (id: string): boolean => id.startsWith('system:');
+
 export interface Position {
   line: number;
   col: number;

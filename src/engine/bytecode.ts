@@ -5,7 +5,7 @@ import type { QueryPlan } from './data/query.ts';
 import type { EnumInfo } from './enums.ts';
 import type { FormCode } from './forms.ts';
 import type { Value } from './runtime.ts';
-import { isSystemFile } from './system/files.ts';
+import { isSystemFile } from './source.ts';
 import type { TableCode } from './tables.ts';
 import type { Type } from './types.ts';
 
