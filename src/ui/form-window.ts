@@ -121,6 +121,9 @@ class FormWindow {
   private readonly body = h('tbody', {});
   private readonly list: HTMLElement;
   private readonly empty = h('p', { class: 'window-empty' });
+  private readonly details = h('div', { class: 'window-details', hidden: true });
+  /** The controls of the groups below the grid, by the name of the field, and what they had when the program last set them. */
+  private readonly inGroups = new Map<Control, { name: string; shown: string }>();
   private readonly foot = h('p', { class: 'window-foot', 'aria-live': 'polite' });
   private view: FormView | undefined;
   private controls: (Control | undefined)[] = [];
@@ -146,12 +149,14 @@ class FormWindow {
     this.list.addEventListener('keydown', (e) => this.key(e));
     this.list.addEventListener('click', (e) => this.pick(e));
     this.list.addEventListener('focusout', (e) => this.commit(e.target));
+    this.details.addEventListener('focusout', (e) => this.commit(e.target));
     this.element = h(
       'section',
       { class: 'window', 'aria-label': 'Form' },
       h('header', { class: 'window-head' }, icon('form'), this.name, iconButton('close', 'Close the form', () => this.act('close'))),
       h('div', { class: 'window-bar' }, this.toolRow, this.own),
       this.list,
+      this.details,
       this.foot,
     );
     this.element.addEventListener('keydown', (e) => {
@@ -188,9 +193,10 @@ class FormWindow {
     this.tools.undo.disabled = !view.isChanged && !view.isNew;
     this.tools.delete.hidden = !view.canDelete && !before?.canDelete && !view.canCreate;
     this.tools.delete.disabled = !view.canDelete;
-    this.tools.save.hidden = this.tools.undo.hidden = !view.canCreate && !view.fields.some((f) => !f.isLocked) && !view.isChanged;
+    this.tools.save.hidden = this.tools.undo.hidden = !view.canCreate && ![...view.fields, ...view.groups.flatMap((g) => g.fields.map((f) => f.field))].some((f) => !f.isLocked) && !view.isChanged;
     this.showButtons(view);
     if (view.hasRows) this.showRows(view, before);
+    this.showGroups(view, before);
     this.foot.textContent = this.sentence(view);
     this.foot.classList.toggle('is-open', view.isChanged || view.isNew);
   }
@@ -263,6 +269,33 @@ class FormWindow {
     this.empty.textContent = view.canCreate ? 'There are no rows yet. New adds the first one.' : 'There are no rows.';
   }
 
+  /** The fields of the current row, in groups that open and close. */
+  private showGroups(view: FormView, before: FormView | undefined): void {
+    const { groups } = view;
+    this.details.hidden = !groups.length;
+    const parts = (v?: FormView): string => JSON.stringify(v?.groups.map((g) => [g.title, g.fields.map((f) => [f.name, f.field.label, f.field.input, f.field.isLocked === true])]));
+    if (parts(view) !== parts(before)) {
+      this.inGroups.clear();
+      const isOpen = new Map([...this.details.querySelectorAll('details')].map((d) => [d.dataset.title, d.open]));
+      this.details.replaceChildren(...groups.map(({ title, isClosed, fields }) => {
+        const rows = fields.map(({ name, mandatory, field }) => {
+          const own = field.isLocked ? undefined : control(field, field.label);
+          if (own) this.inGroups.set(own, { name, shown: field.value });
+          return h('label', {}, h('span', {}, field.label, mandatory && h('span', { class: 'window-must', 'aria-hidden': 'true' }, '*')), own ?? h('output', { 'data-name': name }));
+        });
+        return h('details', { open: isOpen.get(title) ?? !isClosed, 'data-title': title }, h('summary', {}, title), h('div', { class: 'window-fields' }, ...rows));
+      }));
+    }
+    const values = new Map(groups.flatMap((g) => g.fields).map((f) => [f.name, f.field.value]));
+    for (const output of this.details.querySelectorAll('output')) output.textContent = values.get(output.dataset.name!) || '\u00a0';
+    for (const [own, known] of this.inGroups) {
+      const text = values.get(known.name) ?? '';
+      const isTyping = own === document.activeElement && own.value !== known.shown;
+      known.shown = text;
+      if (!isTyping && own.value !== text) own.value = text;
+    }
+  }
+
   /** Which controls a row has. */
   private kinds(view: FormView | undefined): string {
     return JSON.stringify([view?.isNew, view?.fields.map((f) => [f.input, f.isLocked === true])]);
@@ -287,6 +320,12 @@ class FormWindow {
 
   /** Tells the program about a changed value. */
   private commit(target: EventTarget | null): void {
+    const own = this.inGroups.get(target as Control);
+    if (own) {
+      const { value } = target as Control;
+      if (value !== own.shown) this.send('edit', own.name, (own.shown = value));
+      return;
+    }
     const at = this.controls.indexOf(target as Control);
     if (at < 0 || !this.view) return;
     const { value } = this.controls[at]!;

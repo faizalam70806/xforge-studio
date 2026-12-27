@@ -2359,6 +2359,59 @@ main {
   outline-offset: -1px;
 }
 
+.window-details {
+  overflow: auto;
+  flex: 0 1 auto;
+  max-height: 55%;
+  border-top: 1px solid var(--rule);
+}
+
+.window-details summary {
+  padding: 9px 16px;
+  background: var(--panel);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.window-details details + details {
+  border-top: 1px solid var(--rule);
+}
+
+.window-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 18px;
+  padding: 12px 16px 16px;
+}
+
+.window-fields label {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.window-fields input,
+.window-fields select,
+.window-fields output {
+  width: 100%;
+  height: 33px;
+  padding: 0 9px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: 400 14.5px/31px var(--ui);
+}
+
+.window-fields output {
+  overflow: hidden;
+  background: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .window-empty {
   margin: 0;
   padding: 22px 16px;

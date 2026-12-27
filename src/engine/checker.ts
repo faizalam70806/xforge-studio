@@ -119,6 +119,7 @@ export function checkProject(units: FileUnit[]): ProjectSymbols {
     };
     form.caption = shown(form.caption);
     for (const button of form.buttons) button.text = shown(button.text);
+    for (const group of form.groups ?? []) group.title = shown(group.title);
   }
   for (const unit of units) {
     if (unit.enum) {
@@ -160,7 +161,7 @@ export function checkProject(units: FileUnit[]): ProjectSymbols {
   for (const checker of checkers) checker.signatures();
   layout(symbols.classes.values());
   checkMembers(symbols);
-  for (const cls of symbols.classes.values()) if (cls.form) checkForm(symbols, cls, units.find((u) => u.id === cls.file)!.bag);
+  for (const cls of symbols.classes.values()) if (cls.form) checkForm(symbols, cls, units.find((u) => u.id === cls.file)!);
   for (const checker of checkers) checker.bodies();
   return symbols;
 }

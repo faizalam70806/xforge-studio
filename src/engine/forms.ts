@@ -2,7 +2,7 @@
 // A class inside of the form, such as [DataSource] class CustTable, becomes a class of its own with the name Form.CustTable.
 
 import type { ClassDecl, FieldDecl, TypeRef } from './ast.ts';
-import type { ProjectSymbols } from './checker.ts';
+import type { FileUnit, ProjectSymbols } from './checker.ts';
 import { findField, objectFields, type ClassSymbol } from './classes.ts';
 import { endOfLine, fieldDecl, isOff, RECID, splitFile, writeFile, type TableKind } from './tables.ts';
 import { tokenize } from './lexer.ts';
@@ -16,11 +16,17 @@ export interface FormField {
   label: string;
   /** Can somebody change the value of a row that is saved already? */
   edit: boolean;
+  /** Only a group shows it, not the grid. */
+  hidden?: boolean;
+  /** Nobody can type into it, not even in a new row. */
+  locked?: boolean;
 }
 
 export interface FormButton {
   name: string;
   text: string;
+  /** The form that opens when somebody presses it. Only Studio writes this. */
+  form?: string;
 }
 
 export interface FormDesign {
@@ -32,6 +38,13 @@ export interface FormDesign {
   delete: boolean;
   fields: FormField[];
   buttons: FormButton[];
+  // The rest is only in the forms of Studio.
+  /** The name of the data source, when it is not that of the table. */
+  source?: string;
+  /** Groups of fields that show the current row below the grid. */
+  groups?: { title: string; isClosed?: boolean; fields: string[] }[];
+  /** Why the form cannot run. */
+  stop?: string;
 }
 
 /** A form as the checker knows it. */
@@ -48,9 +61,11 @@ export interface FormCode {
   create: boolean;
   delete: boolean;
   /** The places of the record and of its data source in the form, and the class of the data source. */
-  source?: { record: number; at: number; cls: number; name: string };
-  columns: { name: string; label: string; at: number; type: string; edit: boolean; mandatory: boolean }[];
-  buttons: { name: string; text: string; at: number; cls: number }[];
+  source?: { record: number; at: number; cls: number; name: string; table: string };
+  columns: { name: string; label: string; at: number; type: string; edit: boolean; mandatory: boolean; hidden: boolean; locked: boolean }[];
+  /** The places of their fields in columns. */
+  groups: { title: string; isClosed: boolean; columns: number[] }[];
+  buttons: { name: string; text: string; at: number; cls: number; form: string }[];
 }
 
 const MARK = 'form';
@@ -58,14 +73,17 @@ const MARK = 'form';
 const SOURCE_CLASS = 'FormDataSource';
 const BUTTON_CLASS = 'FormButtonControl';
 
+/** The name of the variable for the record. The one with _ds behind it is the data source. */
+const sourceOf = (form: FormDesign): string => form.source || form.table;
+
 export const splitFormFile = splitFile;
 
 /** One field or button per line, as in a table file. */
 export function writeFormFile(code: string, d: FormDesign): string {
   const lines = (list: object[]): string => (list.length ? `${list.map((x) => JSON.stringify(x)).join(',\n')}\n` : '');
-  const head = JSON.stringify({ caption: d.caption, table: d.table, edit: d.edit, create: d.create, delete: d.delete }).slice(0, -1);
-  const fields = d.fields.map(({ name, label, edit }) => ({ name, label, edit }));
-  const buttons = d.buttons.map(({ name, text }) => ({ name, text }));
+  const head = JSON.stringify({ caption: d.caption, table: d.table, edit: d.edit, create: d.create, delete: d.delete, source: d.source, groups: d.groups, stop: d.stop }).slice(0, -1);
+  const fields = d.fields.map(({ name, label, edit, hidden, locked }) => ({ name, label, edit, hidden, locked }));
+  const buttons = d.buttons.map(({ name, text, form }) => ({ name, text, form }));
   return writeFile(code, MARK, `${head},"fields":[\n${lines(fields)}],"buttons":[\n${lines(buttons)}]}`);
 }
 
@@ -75,8 +93,9 @@ export function readForm(design: string): FormDesign | undefined {
     if (!Array.isArray(data.fields) || !Array.isArray(data.buttons)) return undefined;
     return {
       caption: String(data.caption ?? ''), table: String(data.table ?? ''), edit: data.edit !== false, create: data.create !== false, delete: data.delete !== false,
-      fields: data.fields.map((f) => ({ name: String(f.name ?? ''), label: String(f.label ?? ''), edit: f.edit !== false })),
-      buttons: data.buttons.map((b) => ({ name: String(b.name ?? ''), text: String(b.text ?? '') })),
+      fields: data.fields.map((f) => ({ name: String(f.name ?? ''), label: String(f.label ?? ''), edit: f.edit !== false, ...(f.hidden ? { hidden: true } : {}), ...(f.locked ? { locked: true } : {}) })),
+      buttons: data.buttons.map((b) => ({ name: String(b.name ?? ''), text: String(b.text ?? ''), ...(b.form ? { form: String(b.form) } : {}) })),
+      ...(data.source ? { source: String(data.source) } : {}), ...(Array.isArray(data.groups) ? { groups: data.groups } : {}), ...(data.stop ? { stop: String(data.stop) } : {}),
     };
   } catch {
     return undefined;
@@ -99,18 +118,19 @@ export function parseForm(file: SourceFile, bag: DiagnosticBag): FormInfo {
     report(`${data.table} cannot be the name of a table.`, at);
     info.table = '';
   }
+  if (data.stop) report(data.stop, at);
   const columns = new Set<string>();
   data.fields.forEach((f, i) => {
-    const from = start(first + 1 + i);
+    const from = start(first + i);
     if (!f.name) return report('This field has no name.', from);
     if (columns.has(f.name.toLowerCase())) return report(`The field ${f.name} is there twice.`, from);
     columns.add(f.name.toLowerCase());
     info.fields.push(f);
     info.fieldAt.push(from);
   });
-  const taken = new Set([info.table, `${info.table}_ds`, 'element', 'this', file.name].map((n) => n.toLowerCase()));
+  const taken = new Set([sourceOf(info), `${sourceOf(info)}_ds`, 'element', 'this', file.name].map((n) => n.toLowerCase()));
   data.buttons.forEach((b, i) => {
-    const from = start(first + data.fields.length + 2 + i);
+    const from = start(first + data.fields.length + 1 + i);
     if (!/^[A-Za-z_]\w*$/.test(b.name)) return report(b.name ? `${b.name} cannot be the name of a button. Use letters, digits and _.` : 'This button has no name.', from);
     if (taken.has(b.name.toLowerCase())) return report(`The name ${b.name} is there twice. Give the button another one.`, from);
     taken.add(b.name.toLowerCase());
@@ -145,7 +165,7 @@ export function formDecls(file: SourceFile, form: FormInfo, classes: ClassDecl[]
   const variable = (name: string, type: string): FieldDecl => ({ ...fieldDecl(name, at.start, at.end), type: hidden(type) });
   const typeOf = (name: string, usual: string): string => (inner.has(name.toLowerCase()) ? `${file.name}.${inner.get(name.toLowerCase())!.name}` : usual);
   const own = [
-    ...(form.table ? [variable(form.table, form.table), variable(`${form.table}_ds`, typeOf(form.table, SOURCE_CLASS))] : []),
+    ...(form.table ? [variable(sourceOf(form), form.table), variable(`${sourceOf(form)}_ds`, typeOf(sourceOf(form), SOURCE_CLASS))] : []),
     ...form.buttons.map((b, i): FieldDecl => {
       const where = { start: form.buttonAt[i], end: endOfLine(file.text, form.buttonAt[i]) };
       return { ...fieldDecl(b.name, where.start, where.end), type: hidden(typeOf(b.name, BUTTON_CLASS)) };
@@ -159,7 +179,7 @@ export function formDecls(file: SourceFile, form: FormInfo, classes: ClassDecl[]
     },
     ...[...inner.values()].map((c): ClassDecl => ({
       ...c, name: `${file.name}.${c.name}`, attributes: [], interfaces: [], fields: [], outer: file.name,
-      base: { ...hidden(c.name.toLowerCase() === form.table.toLowerCase() ? SOURCE_CLASS : BUTTON_CLASS), start: c.nameStart, end: c.nameEnd },
+      base: { ...hidden(c.name.toLowerCase() === sourceOf(form).toLowerCase() ? SOURCE_CLASS : BUTTON_CLASS), start: c.nameStart, end: c.nameEnd },
     })),
   ];
 }
@@ -172,11 +192,11 @@ function insideOf(file: SourceFile, form: FormInfo, c: ClassDecl, bag: Diagnosti
   const kind = control?.args[0]?.k === 'str' ? control.args[0].value : '';
   const other = c.attributes.find((a) => a !== control && !/^datasource(attribute)?$/i.test(a.name));
   if (other) return void bag.unsupported(`[${other.name}] at a class inside of a form`, other.start, other.end);
-  if (control && kind.toLowerCase() !== 'button') return void bag.unsupported(kind ? `a control of the kind ${kind}. A form here has a grid and buttons` : '[Control] without the kind "Button"', control.start, control.end);
+  if (control && !/^(menuFunction)?button$/i.test(kind)) return void bag.unsupported(kind ? `a control of the kind ${kind}. A form here has a grid and buttons` : '[Control] without the kind "Button"', control.start, control.end);
   if (control && isNamed(c, 'datasource')) return report('A class inside of a form belongs to a data source or to a button, not to both.');
   if (!control && !isNamed(c, 'datasource')) return report(`Write [DataSource] or [Control("Button")] in front of the class ${c.name}.`);
   if (control && !form.buttons.some((b) => b.name.toLowerCase() === key)) return report(`The form ${file.name} has no button ${c.name}. Add it to the buttons of the design.`);
-  if (!control && key !== form.table.toLowerCase()) return report(form.table ? `The table of this form is ${form.table}, so this class must have that name.` : `The form ${file.name} has no table. Choose one in its design.`);
+  if (!control && key !== sourceOf(form).toLowerCase()) return report(form.table ? `The ${form.source ? 'data source' : 'table'} of this form is ${sourceOf(form)}, so this class must have that name.` : `The form ${file.name} has no table. Choose one in its design.`);
   if (c.base) return report('Leave out extends. A class inside of a form gets its base class by itself.');
   if (c.interfaces.length) bag.unsupported('a class inside of a form that implements an interface', c.interfaces[0].start, c.interfaces[0].end);
   if (c.fields.length) bag.unsupported('variables in a class inside of a form. Declare them in the form', c.fields[0].start, c.fields[0].end);
@@ -191,8 +211,13 @@ function insideOf(file: SourceFile, form: FormInfo, c: ClassDecl, bag: Diagnosti
 const HAVE_ROWS: TableKind = 'Regular';
 
 /** The table of the design and its fields. */
-export function checkForm(symbols: ProjectSymbols, cls: ClassSymbol, bag: DiagnosticBag): void {
+export function checkForm(symbols: ProjectSymbols, cls: ClassSymbol, { bag, uses }: Pick<FileUnit, 'bag' | 'uses'>): void {
   const form = cls.form!;
+  // A form that opens another one needs its file too.
+  for (const { form: other } of form.buttons) {
+    const file = other && symbols.classes.get(other.toLowerCase())?.file;
+    if (file) uses.add(file);
+  }
   const report = (message: string, from: number): void => bag.add('name', message, from, endOfLine(bag.file.text, from));
   if (!form.table) {
     if (form.fields.length) report('The grid needs a table. Choose one in the design.', form.fieldAt[0]);
@@ -215,16 +240,18 @@ export function formCode(symbols: ProjectSymbols, cls: ClassSymbol): FormCode | 
   const classFor = (name: string, usual: string): number => (symbols.classes.get(`${cls.name}.${name}`.toLowerCase()) ?? symbols.classes.get(usual.toLowerCase()))!.index;
   const table = form.table ? symbols.classes.get(form.table.toLowerCase()) : undefined;
   const isView = Boolean(table?.table?.view);
+  const columns = form.fields.flatMap((f) => {
+    const field = table?.table && findField(table, f.name);
+    if (!field) return [];
+    const design = field.owner.table?.fields.find((d) => d.name.toLowerCase() === field.name.toLowerCase());
+    return [{ name: field.name, label: f.label || design?.label || field.name, at: field.index, type: typeKey(field.type), edit: f.edit && field.index > RECID && Boolean(design), mandatory: design?.mandatory ?? false, hidden: f.hidden === true, locked: f.locked === true }];
+  });
   return {
     caption: form.caption || cls.name, edit: form.edit && !isView, create: form.create && !isView, delete: form.delete && !isView,
-    source: table?.table && { record: place(form.table), at: place(`${form.table}_ds`), cls: classFor(form.table, SOURCE_CLASS), name: table.name },
-    columns: form.fields.flatMap((f) => {
-      const field = table?.table && findField(table, f.name);
-      if (!field) return [];
-      const design = field.owner.table?.fields.find((d) => d.name.toLowerCase() === field.name.toLowerCase());
-      return [{ name: field.name, label: f.label || design?.label || field.name, at: field.index, type: typeKey(field.type), edit: f.edit && field.index > RECID && Boolean(design), mandatory: design?.mandatory ?? false }];
-    }),
-    buttons: form.buttons.map((b) => ({ name: b.name, text: b.text || b.name, at: place(b.name), cls: classFor(b.name, BUTTON_CLASS) })),
+    source: table?.table && { record: place(sourceOf(form)), at: place(`${sourceOf(form)}_ds`), cls: classFor(sourceOf(form), SOURCE_CLASS), name: form.source || table.name, table: table.name },
+    columns,
+    groups: (form.groups ?? []).map((g) => ({ title: g.title, isClosed: g.isClosed === true, columns: g.fields.map((name) => columns.findIndex((c) => c.name.toLowerCase() === name.toLowerCase())).filter((i) => i >= 0) })),
+    buttons: form.buttons.map((b) => ({ name: b.name, text: b.text || b.name, at: place(b.name), cls: classFor(b.name, BUTTON_CLASS), form: b.form ?? '' })),
   };
 }
 

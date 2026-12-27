@@ -181,10 +181,26 @@ export const FORM_SOURCES: Record<string, string> = {
     str playgroundText;
     boolean playgroundIsOff;
     boolean playgroundIsHidden;
+    str playgroundTarget;
 
-    /** Runs when somebody presses the button. */
+    /** Runs when somebody presses the button. One with a menu item opens its form. */
     public void clicked()
     {
+        if (playgroundTarget)
+        {
+            Args given = new Args(playgroundTarget);
+            given.name(playgroundTarget);
+            given.caller(playgroundForm);
+            FormDataSource source = playgroundForm.dataSource();
+            if (source)
+            {
+                given.record(source.cursor());
+            }
+            FormRun form = FormRun::playgroundOpen(given);
+            form.init();
+            form.run();
+            form.wait();
+        }
     }
 
     public str name()

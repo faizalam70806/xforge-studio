@@ -29,6 +29,8 @@ export interface FormView {
   current: number;
   /** The values of the current row, to be changed. */
   fields: QuestionField[];
+  /** Fields of the current row that stand below the grid. */
+  groups: { title: string; isClosed: boolean; fields: { id: number; name: string; mandatory: boolean; field: QuestionField }[] }[];
   isNew: boolean;
   isChanged: boolean;
   /** The last thing that somebody did has not worked, such as a value that the table does not take. */
@@ -90,7 +92,7 @@ function view(form: Obj, context: Context): FormView {
   const parts = design.buttons.map((b) => form.f[b.at] as Obj | null);
   const buttons = parts.flatMap((b) => (b && !get(b, 'playgroundIsHidden', context) ? [{ name: get(b, 'playgroundName', context) as string, label: get(b, 'playgroundText', context) as string, isOff: get(b, 'playgroundIsOff', context) as boolean }] : []));
   const empty: FormView = {
-    kind: 'form', id: get(form, 'playgroundId', context) as number, title: get(form, 'playgroundCaption', context) as string, hasRows: false, columns: [], rows: [], hasMore: false, current: -1, fields: [],
+    kind: 'form', id: get(form, 'playgroundId', context) as number, title: get(form, 'playgroundCaption', context) as string, hasRows: false, columns: [], rows: [], hasMore: false, current: -1, fields: [], groups: [],
     isNew: false, isChanged: false, isRefused: get(form, 'playgroundIsRefused', context) as boolean, canCreate: false, canDelete: false, buttons,
   };
   if (!source) return empty;
@@ -105,7 +107,12 @@ function view(form: Obj, context: Context): FormView {
     const object = objectOf(at);
     return object !== undefined && get(object, name, context) === true;
   };
-  const columns = design.columns.filter((c) => !isSet(c.at, 'playgroundIsHidden'));
+  const isShown = (c: FormCode['columns'][number]): boolean => !isSet(c.at, 'playgroundIsHidden');
+  const columns = design.columns.filter((c) => !c.hidden && isShown(c));
+  const fieldOf = ({ at, type, label, edit, locked }: FormCode['columns'][number]): QuestionField => {
+    const isLocked = !canEdit || locked || (!edit && !isNew) || at < SYSTEM_FIELDS.length || !TYPED.has(type.split(':')[0]) || isSet(at, 'playgroundIsLocked');
+    return isLocked ? { label, input: 'text', value: cell(cursor.f[at], type, program), isLocked } : inputOf(type, label, cursor.f[at], program);
+  };
   const list = (get(source, 'playgroundRows', context) as Obj | null)?.f[1] as Con | undefined;
   const rows = (list?.items ?? []).slice(0, get(source, 'playgroundCount', context) as number) as Rec[];
   // The last row is a record that nobody has saved. All others are as the form has read them.
@@ -116,10 +123,8 @@ function view(form: Obj, context: Context): FormView {
     rows: shown.map((row) => columns.map(({ at, type }) => cell(row.f[at], type, program))),
     hasMore: get(source, 'playgroundHasMore', context) as boolean,
     current: position - 1,
-    fields: position ? columns.map(({ at, type, label, edit }) => {
-      const isLocked = !canEdit || (!edit && !isNew) || at < SYSTEM_FIELDS.length || !TYPED.has(type.split(':')[0]) || isSet(at, 'playgroundIsLocked');
-      return isLocked ? { label, input: 'text' as const, value: cell(cursor.f[at], type, program), isLocked } : inputOf(type, label, cursor.f[at], program);
-    }) : [],
+    fields: position ? columns.map(fieldOf) : [],
+    groups: position ? design.groups.map((g) => ({ title: g.title, isClosed: g.isClosed, fields: g.columns.map((i) => design.columns[i]).filter(isShown).map((c) => ({ id: fieldId(c.at), name: c.name, mandatory: c.mandatory, field: fieldOf(c) })) })) : [],
     isNew, isChanged: position > 0 && differs(cursor, get(source, 'playgroundBefore', context) as Rec),
     canCreate: get(source, 'playgroundCanCreate', context) as boolean,
     canDelete: position > 0 && (isNew || (get(source, 'playgroundCanDelete', context) as boolean)),
@@ -160,16 +165,17 @@ export const FORMS: Builtin[] = [
     const design = designOf(form, context);
     set(form, 'playgroundId', state.data.nextKey++, context);
     set(form, 'playgroundCaption', design.caption, context);
-    for (const { name, text, at, cls } of design.buttons) {
+    for (const { name, text, at, cls, form: target } of design.buttons) {
       const button = partOf(cls, context);
       set(button, 'playgroundForm', form, context);
       set(button, 'playgroundName', name, context);
       set(button, 'playgroundText', text, context);
+      set(button, 'playgroundTarget', target, context);
       form.f[at] = button;
     }
     if (!design.source) return null;
     const source = partOf(design.source.cls, context);
-    const table = program.classes.findIndex((c) => c.table?.name === design.source!.name);
+    const table = program.classes.findIndex((c) => c.table?.name === design.source!.table);
     const cursor = isRec(form.f[design.source.record]) ? (form.f[design.source.record] as Rec) : newRecord(program, table);
     cursor.b.ofForm = true;
     form.f[design.source.record] = cursor;

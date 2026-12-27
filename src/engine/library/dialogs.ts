@@ -218,7 +218,7 @@ const DIALOG: Builtin[] = [
 
 /** The number of a row from 1 on, or that of a field. */
 function numberOf(view: FormView, what: string, value: string): number {
-  return what === 'row' ? Number(value) + 1 : view.columns.find((c) => c.name === value)!.id;
+  return what === 'row' ? Number(value) + 1 : [...view.columns, ...view.groups.flatMap((g) => g.fields)].find((c) => c.name === value)!.id;
 }
 
 /** The value the program goes on with. */
