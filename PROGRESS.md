@@ -47,6 +47,14 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 5. Queries, views, data entities, then roles, duties and privileges.
 6. Ten guided labs, from an empty solution to a small module, checked like the exercises.
 
+### Stage 4 is done when
+
+1. A form opens as a design tree (Data Sources, Design with its controls, Methods, Events). A new one starts with the pattern Simple List or Details Master. The real forms, form extensions, table extensions and display menu items of XppTools stay the same, byte for byte.
+2. Start runs a form, and so does a display menu item: the grid, FastTabs, buttons, and the methods of the form, its data source and its buttons. What cannot run says "Not supported yet".
+3. Extensions of tables and forms add fields and controls. Synchronize writes the ALTER TABLE for the fields of an extension.
+4. Chain of Command works for classes, tables, forms, data sources and controls, with next. What is wrong has a message.
+5. A handler for an event comes from the Events node into a class and runs. All earlier tests pass, conformance stays at 743 right and 0 wrong, and the playground does not load more.
+
 ### Stage 3 is done when
 
 1. **The data is that of the source.** `npm run schema` makes small files from commit c61b84d of microsoft/CDM (March 2022): 6,023 tables, 66,304 fields, 22,460 relations, and a test compares all of them with the source. The page, README and NOTICE name source and licence, and the page says that a real version can differ.
