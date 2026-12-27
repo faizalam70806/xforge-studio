@@ -40,9 +40,12 @@ A second page for those who want to practise development as it is done in Visual
 - **Synchronize** compares the tables with the database of the solution and shows the SQL for it: CREATE TABLE with DATAAREAID, PARTITION, RECID and RECVERSION, and ALTER TABLE after a change. It says which rows stand in the way of a unique index or of a shorter field, and asks before values go away.
 - **Start** runs a class with the same engine and debugger as the playground. It says so when a table is not synchronized.
 - **Relations and delete actions work.** validateField and validateWrite look for the related row, Restricted makes validateDelete false, and Cascade takes the related rows along.
+- **Schema explorer:** the names of 6,023 tables of F&O with 66,304 fields, their data types and related tables. Ask "which tables have ItemId?", open the page of a table, walk through the map from table to table, or let it find the shortest path between two tables. For the practice tables and your own ones it writes the X++ `select` with the join, ready to run.
 - **Open in Studio** in the menu of a project copies it. The project in the playground stays as it is.
 
 Studio is new. Forms, queries, data entities and security are not there yet. The SQL shows what happens to the tables; the exact statements of F&O are not public and can differ. Nobody has built files from Studio in F&O.
+
+The schema explorer shows the [Common Data Model](https://github.com/microsoft/CDM) by Microsoft, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened and in another format; [NOTICE](NOTICE) says what was changed. It is of March 2022, so a real version can differ, and it does not have every table. It names the related tables but not the fields of the joins, and the page says so instead of guessing them.
 
 To check that no file gets damaged, a test reads and writes the 339 tables, data types, enums and classes of [XppTools](https://github.com/TrudAX/XppTools) by Denis Trunin (MIT License) and compares every byte. These files are not part of this project; the test fetches them.
 
@@ -91,6 +94,7 @@ npm run dev
 | `npm run conformance` | compares with the results of the real compiler |
 | `npm run compatibility` | runs all tests and writes COMPATIBILITY.md |
 | `npm run build` | builds both pages into `dist` |
+| `npm run schema` | makes the files of the schema explorer again from their source |
 | `npm run size` | after a build, checks that the playground has not become bigger |
 
 ## How it is built
@@ -101,4 +105,4 @@ The editor is [Monaco](https://github.com/microsoft/monaco-editor) (MIT License)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The data of the schema explorer in `public/schema` is by Microsoft, under CC BY 4.0, see [NOTICE](NOTICE).

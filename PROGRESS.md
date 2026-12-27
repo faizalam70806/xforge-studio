@@ -18,7 +18,7 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
-10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 and 2 of 6 are done. "Next" means: the next stage. See "XFORGE Studio".
+10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 3 of 6 are done, the next one is stage 4. "Next" means: the next stage. See "XFORGE Studio".
 
 ## XFORGE Studio
 
@@ -42,7 +42,7 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 
 1. **Done: objects and screen.** Solutions, tables, data types, enums and classes, the design tree, Properties, code, XML in and out, Start through the engine.
 2. **Done: build and synchronize.** Build checks code and design, a click on an error opens the node. Synchronize shows the SQL in Output (CREATE TABLE, later ALTER TABLE) with DATAAREAID, PARTITION, RECID and RECVERSION. Start says when a table is not synchronized. Effects in the engine: length and label of the data type, mandatory fields, unique indexes, relations in validateField and validateWrite, delete actions.
-3. Schema explorer. Source: github.com/microsoft/CDM, folder schemaDocuments/core/operationsCommon/Tables, CC BY 4.0, a fixed commit, only files without a version in the name: 6,023 tables with fields, data types and related tables, from March 2022. The page says so, and that a real version can differ. Name source and licence on the page, in README and in NOTICE. A script makes small files that the page loads on demand, and the service worker keeps only those that were opened. Search by table or field ("which tables have ItemId?"), a page for each table, a map (the table in the middle, at most 12 related ones, the rest on request, a click moves on), the shortest path between two tables (SalesLine to CustGroup). The source names the related table but not the fields of the join: say that, never guess them. For own tables and the practice tables the fields are known: offer the finished X++ select there.
+3. **Done: schema explorer.** Source: github.com/microsoft/CDM, folder schemaDocuments/core/operationsCommon/Tables, CC BY 4.0, a fixed commit, only files without a version in the name: 6,023 tables with fields, data types and related tables, from March 2022. The page says so, and that a real version can differ. Name source and licence on the page, in README and in NOTICE. A script makes small files that the page loads on demand, and the service worker keeps only those that were opened. Search by table or field ("which tables have ItemId?"), a page for each table, a map (the table in the middle, at most 12 related ones, the rest on request, a click moves on), the shortest path between two tables (SalesLine to CustGroup). The source names the related table but not the fields of the join: say that, never guess them. For own tables and the practice tables the fields are known: offer the finished X++ select there.
 4. Forms with their design tree and the patterns Simple List and Details Master, display menu items, then table and form extensions, Chain of Command and event handlers from the Events node.
 5. Queries, views, data entities, then roles, duties and privileges.
 6. Ten guided labs, from an empty solution to a small module, checked like the exercises.
@@ -54,6 +54,15 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 3. **Each table has a page** with fields, data types and related tables in both directions. It says that the source does not name the fields of a join. For the tables of the open solution and the practice tables there is the finished X++ select, and a test compiles and runs each one.
 4. **Map and path work.** The table in the middle, at most 12 around it, the rest on request, a click moves on. The path is the shortest one, such as SalesLine to CustGroup, checked against a second way to count.
 5. **It stays light and works offline.** Files load when somebody needs them, the service worker keeps only those that were opened, the playground does not get bigger. All old tests pass, conformance stays at 743 right and 0 wrong, looked at with mouse and keyboard, light and dark, also on a small screen.
+
+### Stage 3, checked
+
+- `tests/studio-schema.test.ts`: every table, field and relation of the small files is compared with the source, the paths of 67 pairs with a second way to count, and every finished select of the practice tables and of own tables compiles, runs and finds rows. `tests/offline.test.ts`: the service worker keeps the opened files and takes them along to a new version.
+- 454 tests pass, conformance 743 right and 0 wrong. The playground loads 6,496,083 bytes on a computer, 19,058 less than before Studio.
+- In the page, with mouse and keyboard: "which tables have ItemId?" gives 389 tables, SalesLine has its page, map and paths, SalesLine to CustGroup is one step, SalesLine to VendGroup two. "Add as a class" on the path from SalesLine to PaymTerm and Start show 16 rows. All four themes, 1366x768, 1920x1080 and 390 px (there the map is a list), and with the server switched off.
+- The explorer loads about 0.5 MB before packing when it opens, for the first search 0.6 MB more, and for a page of a table one file of about 16 KB.
+- A test of stage 1 failed once in a while, because it compared two .zip files with the time in them. It gives both the same time now.
+- Not tried: a real phone, Safari and Firefox, and the service worker with these files in a real browser (it has tests).
 
 ### Stage 2 is done when
 
@@ -86,6 +95,8 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - `solution.ts` holds the objects of the open solution with Undo, `db.ts` stores them, `archive.ts` does the .zip and the copy from the playground.
 - `synchronize.ts` compares the design with the database and writes the SQL, without a page and without storage. `database.ts` keeps what the database looks like since the last time (in the store `data` of `xforge-studio`, under the id of the solution and `:schema`) and changes the rows.
 - In the engine: `relations.ts` checks relations and delete actions of a design and turns them into code, `data/related.ts` looks for related rows and says what a delete takes along. Both are for table files with `relations` or `deletes`; those of the playground have none and stay as they were.
+- Schema explorer: `schema.ts` loads the small files of `public/schema/c61b84d/`, `table-world.ts` puts them together with the practice tables and those of the solution (search, neighbours, paths), `joins.ts` knows the fields of the joins of these and writes the select. In `ui/`: `schema-explorer.ts` (the tab with its pages), `schema-map.ts`, `schema-parts.ts`.
+- `tests/cdm.ts` fetches the source into `node_modules/.cache`, `tests/schema-files.ts` makes the small files from it (`npm run schema`). When their format changes, the folder needs another name, because the service worker never loads an opened file again.
 - `engine-files.ts` turns the objects into files for the engine and leads its errors back to the nodes. Data types go to the engine as files of the kind `edt` (`useOwnTypes` in `engine/types.ts`).
 
 ### Small decisions
@@ -104,6 +115,17 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - Tables that extend each other: "Not supported yet" for their SQL, because no source shows how the database keeps them. Their rows work.
 - "Delete all rows" in the menu of a table helps when rows stand in the way of a unique index.
 
+- Schema explorer: names that differ only in upper and lower case are one field, as in X++. It has the spelling that most tables use.
+- Lists and map start with the tables whose joins are known, then those that many others point to. Tables of the same family, such as SalesLine and SalesTable, count four times. CompanyInfo comes last, because 4,205 tables point to it.
+- A path may follow a relation in both directions. Of the shortest ones, those with a finished select come first, then those that only go in one direction, at most 20. A path over CompanyInfo is only shown when there is no other one, with a sentence that it says little.
+- A path needs the whole name of a table. HcmWorker is not in the source, and the page must not turn it into HcmWorkerGroup_RU by itself: it offers similar names.
+- That a table extends another one is on its page, but it is no line of the map and no step of a path.
+- While the schema explorer is open, the panel with Output is hidden on wide screens, because the map needs the height.
+
+### Sources of stage 3
+
+- The tables: https://github.com/microsoft/CDM/tree/c61b84d402a0dad68156ed9536f9f4084fa2607a/schemaDocuments/core/operationsCommon/Tables, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). NOTICE says what was changed.
+
 ### Sources of stage 2
 
 - Properties of tables, relations and indexes: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/dev-ref/application-explorer-aot-properties
@@ -119,6 +141,8 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - Delete actions: that delete() alone does not look at Restricted, and that related rows go before the row itself. "Not supported yet" stops these: deleting a row directly that is held with Cascade+Restricted, a cascade that comes to a row held with Restricted, and an On Delete that says something else than the delete action for the same relation.
 - Synchronize: the exact text of the statements, the order of the columns, the types for texts without an end, containers and guids, columns for the time zone of a UtcDateTime (left out), and which index is clustered. Real names of indexes also have the number of the table (I_077ACCOUNTIDX), here they do not.
 - Synchronize: what F&O does with a shorter field, another type, a new name and a table that is gone.
+
+- Schema explorer: that a field which cannot be empty in the source is a mandatory field of F&O. The page says only "cannot be empty". The names of the relations are those of the source, and nobody compared them with a real environment.
 
 - The place of properties that no real file has, in the order of the file: Abstract, Extends, InstanceRelationType, SupportInheritance, ValidTimeState and some more. They follow the alphabet, as the others do.
 - What a new object starts with: a new index allows duplicates, a new enum has Use Enum Value No, and the names of new items and the text of a new method.

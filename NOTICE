@@ -1,0 +1,31 @@
+XFORGE++
+Copyright: see LICENSE (MIT License).
+
+This file names the work of others that is part of this repository under a licence of its own.
+
+
+Common Data Model (CDM), by Microsoft Corporation
+
+  Files here:   public/schema/c61b84d/
+  Source:       https://github.com/microsoft/CDM
+                folder schemaDocuments/core/operationsCommon/Tables
+                commit c61b84d402a0dad68156ed9536f9f4084fa2607a of 10 March 2022
+  Copyright:    Microsoft Corporation
+  Licence:      Creative Commons Attribution 4.0 International (CC BY 4.0)
+                https://creativecommons.org/licenses/by/4.0/
+
+  Changes: The files here are not the original ones. tests/schema-files.ts makes
+  them from the 6,023 files of that folder that have no version in their name. It
+  keeps the names of the tables, their labels and modules, the names, data types
+  and labels of the fields, which fields cannot be empty, and the names of the
+  relations with the table they point to. Everything else is left out, and the
+  order and the format are different.
+
+  The data describes the tables of Dynamics 365 Finance & Operations as of March
+  2022. A real version can differ. It comes without any warranty, as section 5 of
+  the licence says.
+
+
+XFORGE++ is a learning tool. It is not affiliated with Microsoft, and Microsoft
+does not endorse it. Microsoft and Dynamics 365 are trademarks of the Microsoft
+group of companies.
