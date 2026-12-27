@@ -22,6 +22,7 @@ import { THEMES, Themes } from '../ui/theme.ts';
 import { Language, Runner } from '../worker/client.ts';
 import type { Outcome } from '../worker/protocol.ts';
 import { count, exportSolution, fromPlayground, ImportProblem, importSolution, type Imported } from './archive.ts';
+import { SolutionDatabase, type Change } from './database.ts';
 import { StudioDatabase } from './db.ts';
 import { setProperty, titleOf } from './design.ts';
 import { DataTypes, engineFiles, problemsOf, type EngineFiles, type Problem, type Source } from './engine-files.ts';
@@ -61,6 +62,7 @@ export class Studio {
   private readonly db: StudioDatabase | undefined;
   private readonly saver: Saver<Stored> | undefined;
   private readonly rows: ProjectRows;
+  private readonly database: SolutionDatabase;
   private readonly view = loadStudioView();
   private readonly expanded = new Set(this.view.expanded);
   private readonly themes = new Themes(this.view, () => this.storeView(), (theme) => this.codeEditor?.setTheme(theme));
@@ -95,6 +97,7 @@ export class Studio {
   private readonly start = h('div', { class: 'editor-empty' });
   private readonly startWord = h('span', {}, 'Start');
   private readonly buildButton = h('button', { type: 'button', class: 'key build', title: `Build the solution (${ctrl}Shift+B)`, onclick: () => void this.build() }, icon('build'), 'Build');
+  private readonly syncButton = h('button', { type: 'button', class: 'key sync', title: 'Synchronize the tables of the solution with the database', onclick: () => void this.synchronize() }, icon('sync'), h('span', {}, 'Synchronize'));
   private readonly startButton = h('button', { type: 'button', class: 'key run', title: 'Start the program (F5)', onclick: () => this.run() }, icon('play'), this.startWord);
   private readonly stepButton = h('button', { type: 'button', class: 'key step', title: 'Start and go step by step (F10)', 'aria-label': 'Start and go step by step', onclick: () => this.step('over') }, icon('over'));
   private readonly stopButton = h('button', { type: 'button', class: 'key stop', title: 'Stop the program (Shift+F5)', 'aria-label': 'Stop', disabled: true, onclick: () => this.runner.stop() }, icon('stop'));
@@ -125,6 +128,7 @@ export class Studio {
     this.db = db;
     this.saver = db && new Saver<Stored>(db, (state) => this.showSaved(state));
     this.rows = new ProjectRows(db);
+    this.database = new SolutionDatabase(db, this.rows);
     db?.onRemoteChange((message) => {
       if (message.t === 'data') {
         this.rows.forget(message.solution);
@@ -227,7 +231,7 @@ export class Studio {
         iconButton('undo', `Undo (${ctrl}Z)`, () => this.undo()),
         iconButton('redo', `Redo (${ctrl}Y)`, () => this.redo()),
         separator(),
-        h('div', { class: 'keys' }, this.buildButton, this.startButton, this.stepButton, this.stopButton),
+        h('div', { class: 'keys' }, this.buildButton, this.syncButton, this.startButton, this.stepButton, this.stopButton),
         this.targetText,
       ),
       h('button', { type: 'button', class: 'rail', 'aria-expanded': 'false', onclick: () => this.toggleExplorer(true) }, 'Application Explorer'),
@@ -1025,6 +1029,82 @@ export class Studio {
     for (const { name } of projects) this.output.line(`${name}: the result of the last build is gone. The next build looks at every object again`, 'good');
   }
 
+  // ---- Synchronize
+
+  /** What is different between the design of these tables and the database. A table with errors has to wait. */
+  private async databaseChanges(wanted: (source: Source) => boolean): Promise<{ changes: Change[]; notes: string[]; same: number; broken: Source[] }> {
+    const problems = await this.check();
+    const isBroken = (s: Source): boolean => problems.some((p) => p.id === s.id && p.path !== undefined);
+    const tables = this.sources.filter((s) => s.file.kind === 'AxTable' && wanted(s));
+    return { ...(await this.database.changes(this.solution!.info.id, this.sources, tables.filter((s) => !isBroken(s)))), broken: tables.filter(isBroken) };
+  }
+
+  /** Brings the database up to date and shows the SQL. then runs when nothing stands in the way. */
+  private async synchronize(only?: Project, then?: () => void, isSure = false): Promise<void> {
+    const { solution } = this;
+    if (!solution || this.runner.running) return;
+    void this.saver?.flush();
+    const from = performance.now();
+    const { changes, notes, same, broken } = await this.databaseChanges((s) => !only || solution.get(s.id)?.project === only.id);
+    if (solution !== this.solution) return;
+    const losing = changes.filter((c) => c.losing && !c.refused.length);
+    if (losing.length && !isSure) {
+      return askForm({
+        title: 'Some values go away', fields: [], confirm: 'Synchronize', done: () => () => void this.synchronize(only, then, true),
+        above: h('ul', { class: 'dialog-list' }, ...losing.map((c) => h('li', {}, c.kind === 'drop' ? `The table ${c.name} is not in the solution any more. Its ${count(c.losing, 'row')} will be deleted` : `${c.name}: ${c.lost.join(', ')} will be emptied in ${count(c.losing, 'row')}`))),
+      });
+    }
+    this.showPart('results');
+    this.panel.show('output');
+    this.output.start();
+    this.output.line(`Synchronize started: ${only ? `project ${only.name}` : `solution ${solution.info.name}`}`, 'head');
+    for (const { name } of broken) this.output.line(`${name} has errors in its design, so the database keeps what it has. Build shows them`, 'error');
+    for (const { refused, sql, kind, losing: rows, name } of changes) {
+      if (refused.length) for (const reason of refused) this.output.line(reason, 'error');
+      else {
+        for (const statement of sql) this.output.line(statement, 'sql');
+        if (rows) this.output.line(kind === 'drop' ? `The rows of ${name} are deleted` : `Values of ${name} are gone in ${count(rows, 'row')}`);
+      }
+    }
+    if (changes.some((c) => !c.refused.length && c.sql.some((s) => s.includes(' DROP COLUMN ')))) this.output.line('In SQL Server itself, the start value of a column has to go before the column: DROP CONSTRAINT with the name that the server gave it');
+    for (const note of notes) this.output.line(note);
+    let isKept = true;
+    await this.database.take(solution.info.id, changes).catch((e: unknown) => {
+      console.error(e);
+      isKept = false;
+      this.showSaved('failed');
+    });
+    const done = (kind: Change['kind']): number => changes.filter((c) => c.kind === kind && !c.refused.length).length;
+    const failed = broken.length + changes.filter((c) => c.refused.length).length;
+    this.output.line(`Synchronize: ${count(done('create'), 'table')} created, ${done('alter')} changed, ${done('drop')} dropped, ${same} had no change, ${failed} failed. It took ${duration(performance.now() - from)}`, 'head');
+    if (!isKept) this.output.line('The browser could not store this. It lasts until the page closes', 'error');
+    this.statusText.textContent = failed ? 'Synchronize failed' : 'Synchronized';
+    this.refreshData();
+    if (!changes.some((c) => c.refused.length)) then?.();
+  }
+
+  /** Start needs the tables in the database as they are in the design. */
+  private async isSynchronized(mode: RunMode): Promise<boolean> {
+    if (!this.sources.some((s) => s.file.kind === 'AxTable')) return true;
+    const late = (await this.databaseChanges(() => true)).changes.filter((c) => c.kind !== 'drop');
+    if (!late.length) return true;
+    this.statusText.textContent = 'Not synchronized';
+    askForm({
+      title: 'Not synchronized', fields: [], confirm: 'Synchronize and start',
+      text: 'The database does not know the design of these tables yet. In Dynamics 365, the program would stop with an SQL error.',
+      above: h('ul', { class: 'dialog-list' }, ...late.map((c) => h('li', {}, `${c.name}: ${c.words.join(', ')}`))),
+      done: () => () => void this.synchronize(undefined, () => this.run(mode)),
+    });
+    return false;
+  }
+
+  private async emptyTable(name: string): Promise<void> {
+    const id = this.dataId;
+    const before = await this.database.empty(id, name);
+    this.refreshData();
+    showToast(`${name} has no rows any more`, { label: 'Undo', run: () => void this.rows.set(id, before).then(() => this.refreshData()) });
+  }
+
   // ---- Start
 
   private isRunnable(object: StoredObject | undefined): boolean {
@@ -1050,7 +1130,7 @@ export class Studio {
     const project = solution?.project(solution.info.startup);
     this.targetText.replaceChildren(...(target ? [h('strong', {}, target.name), h('span', {}, `in ${project!.name}`)] : []));
     this.targetText.title = target ? 'This runs when you press Start' : '';
-    this.buildButton.disabled = !solution;
+    this.buildButton.disabled = this.syncButton.disabled = !solution;
     if (!this.runner.running) this.startButton.disabled = this.stepButton.disabled = !solution;
   }
 
@@ -1071,6 +1151,16 @@ export class Studio {
     }
     this.isStarting = true;
     void this.saver?.flush();
+    void this.isSynchronized(mode).then((is) => {
+      if (is && this.solution === solution) return this.begin(solution, target, mode);
+      this.isStarting = false;
+    }, (e: unknown) => {
+      this.isStarting = false;
+      throw e;
+    });
+  }
+
+  private begin(solution: Solution, target: StoredObject, mode: RunMode): void {
     this.panel.start();
     this.panel.hasVariables(false);
     this.showPart('results');
@@ -1230,6 +1320,7 @@ export class Studio {
       ],
       'Dynamics 365': () => [
         { label: 'Application Explorer', icon: 'search', run: () => (this.showPart('explorer'), this.toggleExplorer(true)) },
+        ...when(has(), { label: 'Synchronize database', icon: 'sync', isApart: true, run: () => void this.synchronize() }),
         ...when(this.project !== undefined, { label: 'Model of the project…', isApart: true, run: () => this.changeModel(this.project!) }, { label: 'Export the project', icon: 'download', run: () => void this.export(this.project!.id) }),
         { label: 'Import a model from a .zip…', icon: 'upload', run: () => this.import() },
         ...when(has(), { label: 'Bring back the practice rows…', isApart: true, run: () => void this.resetRows() }),
@@ -1255,6 +1346,7 @@ export class Studio {
       { label: 'Build', icon: 'build', run: () => void this.build(project) },
       { label: 'Rebuild', run: () => void this.build(project, true) },
       { label: 'Clean', run: () => this.clean([project]) },
+      { label: 'Synchronize with database', icon: 'sync', isApart: true, run: () => void this.synchronize(project) },
       { label: 'Add new item…', icon: 'plus', keys: `${ctrl}Shift+A`, isApart: true, run: () => this.newItem(project) },
       ...(info.startup === project.id ? [] : [{ label: 'Set as startup project', icon: 'play', isApart: true, run: () => this.solution!.setInfo({ startup: project.id }) } as const]),
       { label: 'Export project', icon: 'download', isApart: true, run: () => void this.export(project.id) },
@@ -1272,7 +1364,7 @@ export class Studio {
     return [
       ...(kind === 'AxClass' ? [] : [{ label: 'Open the designer', icon: 'table', keys: 'Enter', run: () => this.openDesign(id) } as const]),
       ...(this.fileOf(id)?.hasCode ? [{ label: 'View code', icon: 'class', keys: kind === 'AxClass' ? 'Enter' : 'F7', run: () => this.openCode(id) } as const] : []),
-      ...(kind === 'AxTable' && this.ownTables().includes(object.name) ? [{ label: 'Show the rows', icon: 'view', run: () => this.showData(object.name) } as const] : []),
+      ...(kind === 'AxTable' && this.ownTables().includes(object.name) ? [{ label: 'Show the rows', icon: 'view', run: () => this.showData(object.name) } as const, { label: 'Delete all rows', run: () => void this.emptyTable(object.name) }] : []),
       ...(this.isRunnable(object) ? [
         isStartup ? { label: 'Do not start with this one', isApart: true, run: () => this.solution!.setProject(project, { startup: undefined }) }
         : { label: 'Set as startup object', icon: 'play', isApart: true, run: () => this.setStartup(object) } as const,

@@ -2,9 +2,13 @@
 
 import type { StoredData } from '../engine/data/store.ts';
 import { openStorage, Stores } from '../store/db.ts';
+import type { Schema } from './synchronize.ts';
 import { isObject, type Change, type Stored, type StoredObject, type StoredSolution } from './solution.ts';
 
 type Message = { t: 'change'; change: Change } | { t: 'data'; solution: string };
+
+/** Rows and schema of a solution are in the same store. */
+const schemaOf = (solution: string): string => `${solution}:schema`;
 
 export class StudioDatabase extends Stores<Message> {
   static async open(): Promise<StudioDatabase> {
@@ -41,10 +45,22 @@ export class StudioDatabase extends Stores<Message> {
     return this.write('data', { t: 'data', solution }, (s) => void (data ? s.put(data, solution) : s.delete(solution)));
   }
 
+  /** What the database of a solution looks like since the last Synchronize. */
+  loadSchema(solution: string): Promise<Schema | undefined> {
+    return this.read('data', (s) => s.get(schemaOf(solution)));
+  }
+
+  saveSchema(solution: string, schema: Schema): Promise<void> {
+    return this.write('data', undefined, (s) => void s.put(schema, schemaOf(solution)));
+  }
+
   async removeSolution(id: string): Promise<void> {
     const objects = await this.objects(id);
     await this.write('objects', undefined, (s) => objects.forEach((o) => s.delete(o.id)));
-    await this.write('data', undefined, (s) => void s.delete(id));
+    await this.write('data', undefined, (s) => {
+      s.delete(id);
+      s.delete(schemaOf(id));
+    });
     await this.write('solutions', undefined, (s) => void s.delete(id));
   }
 }

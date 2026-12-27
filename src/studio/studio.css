@@ -458,6 +458,17 @@
   color: var(--fresh);
 }
 
+.output-sql {
+  margin: 0 0 4px 14px !important;
+  white-space: pre-wrap;
+}
+
+.dialog-list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+
 /* ---- the first page */
 
 #studio .editor-empty {

@@ -10,14 +10,14 @@ export class Output {
   }
 
   clear(): void {
-    this.element.replaceChildren(h('p', { class: 'panel-empty' }, 'Build and Start write here what they do.'));
+    this.element.replaceChildren(h('p', { class: 'panel-empty' }, 'Build, Synchronize and Start write here what they do.'));
   }
 
   start(): void {
     this.element.replaceChildren();
   }
 
-  line(text: string, kind: 'head' | 'error' | 'good' | 'plain' = 'plain'): void {
+  line(text: string, kind: 'head' | 'error' | 'good' | 'sql' | 'plain' = 'plain'): void {
     this.element.querySelector('.panel-empty')?.remove();
     this.element.append(h('p', { class: `output-${kind}` }, text));
     this.element.parentElement!.scrollTop = this.element.scrollHeight;
