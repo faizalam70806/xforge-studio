@@ -288,19 +288,29 @@ export function splitCode(text: string, fileName?: string): CodeParts[] | string
       continue;
     }
     let head = at;
-    while (tokens[head]?.word === '[') head = after(tokens, head);
+    while (tokens[head]?.word === '[') {
+      head = after(tokens, head);
+      if (!head) return OPEN;
+    }
     while (MODIFIERS.has(tokens[head]?.word)) head++;
     if (tokens[head]?.word !== 'class' && tokens[head]?.word !== 'interface') break;
     while (tokens[head] && tokens[head].word !== '{') head++;
     const end = after(tokens, head);
-    if (tokens[end - 1]?.word !== '}' || head >= end - 1) return 'a { or a } is missing';
+    if (!end) return 'a { or a } is missing';
     // What stands above the first class goes along with it.
-    classes.push(splitClass(text, tokens.slice(at, end), head - at, classes.length ? from : 0));
+    const parts = splitClass(text, tokens.slice(at, end), head - at, classes.length ? from : 0);
+    if (typeof parts === 'string') return parts;
+    classes.push(parts);
     from = tokens[end - 1].end;
     at = end;
   }
   const uses = usesEnd ? `${text.slice(0, usesEnd).trim()}\n\n` : '';
-  if (classes.length) return at < tokens.length ? 'it has a class and statements outside of it' : classes.map((c, i) => (i ? { ...c, declaration: uses + c.declaration } : c));
+  if (classes.length) {
+    if (at < tokens.length) return 'it has a class and statements outside of it';
+    // So does a comment below the last one.
+    classes.at(-1)!.declaration += text.slice(from).trimEnd();
+    return classes.map((c, i) => (i ? { ...c, declaration: uses + c.declaration } : c));
+  }
   if (at === tokens.length) return 'it is empty';
   if (fileName === undefined) return 'it has no class';
   // F&O starts only a class with main.
@@ -311,17 +321,26 @@ export function splitCode(text: string, fileName?: string): CodeParts[] | string
 
 const MODIFIERS = new Set(['public', 'private', 'protected', 'internal', 'abstract', 'final', 'static']);
 
-/** The place behind the bracket that closes the one at this place. */
+/**
+ * The place behind the bracket that closes the one at this place, or 0 when it is not closed.
+ * For a { only the braces count: a ( that somebody has not closed yet must not reach over the end of its method.
+ */
 function after(tokens: Token[], at: number): number {
+  const isBlock = tokens[at]?.word === '{';
   let depth = 0;
   for (; at < tokens.length; at++) {
-    if ('([{'.includes(tokens[at].word || ' ')) depth++;
-    else if (')]}'.includes(tokens[at].word || ' ') && --depth <= 0) return at + 1;
+    const word = tokens[at].word || ' ';
+    if (!isBlock && '{}'.includes(word)) return 0;
+    if ((isBlock ? '{' : '([').includes(word)) depth++;
+    else if ((isBlock ? '}' : ')]').includes(word) && --depth <= 0) return at + 1;
   }
-  return at;
+  return 0;
 }
 
-function splitClass(text: string, tokens: Token[], open: number, from: number): CodeParts {
+const OPEN = 'a ( or a [ is not closed';
+
+/** Gives back the reason when nobody can say where a member ends, or what it is called. */
+function splitClass(text: string, tokens: Token[], open: number, from: number): CodeParts | string {
   const name = tokens[tokens.findIndex((t) => t.word === 'class' || t.word === 'interface') + 1].text;
   const declaration: string[] = [];
   const methods: CodeParts['methods'] = [];
@@ -331,15 +350,25 @@ function splitClass(text: string, tokens: Token[], open: number, from: number): 
   while (at < tokens.length - 1) {
     const first = at;
     let called: string | undefined;
-    while (tokens[at].word === '[') at = after(tokens, at);
+    while (tokens[at].word === '[') {
+      at = after(tokens, at);
+      if (!at) return OPEN;
+    }
     // A method has its ( before a = can come. The value of a variable can have a ( too.
     let hasValue = false;
     while (at < tokens.length - 1 && tokens[at].word !== ';' && tokens[at].word !== '{') {
       if (tokens[at].word === '=') hasValue = true;
-      if (tokens[at].word === '(' && !hasValue) called ??= tokens[at - 1].text;
+      if (tokens[at].word === '(' && !hasValue && called === undefined) {
+        called = tokens[at - 1].text;
+        if (at === first || !/^[A-Za-z_]\w*$/.test(called)) return 'a method has no name';
+      }
       at = '(['.includes(tokens[at].word || ' ') ? after(tokens, at) : at + 1;
+      if (!at) return OPEN;
     }
-    at = tokens[at].word === '{' ? after(tokens, at) : at + 1;
+    const isBlock = tokens[at].word === '{';
+    if (isBlock && called === undefined) return 'it has a { that belongs to no method';
+    if (!isBlock && tokens[at].word !== ';') return 'a ; is missing';
+    at = isBlock ? after(tokens, at) : at + 1;
     if (called === undefined) continue;
     // The comments in front of a method belong to it. What stands on the line of the member before does not, and neither do macros.
     const before = text.slice(done, tokens[first].start);
