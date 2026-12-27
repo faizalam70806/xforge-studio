@@ -18,7 +18,7 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
-10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 3 of 6 are done, stage 4 is in work: forms and display menu items run, extensions and Chain of Command for forms are next. "Next" means: the next stage. See "XFORGE Studio".
+10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 3 of 6 are done, stage 4 is done except for form extensions, see "Stage 4, where it stands". "Next" means: the next stage. See "XFORGE Studio".
 
 ## XFORGE Studio
 
@@ -57,10 +57,10 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 
 ### Stage 4, where it stands
 
-- **Done and tested**: the model of forms and display menu items (`src/studio/form-shapes.ts`, `form-code.ts`, `form-patterns.ts`), what the engine gets from them (`form-design.ts`), Start for both, and the two patterns from a right click on a table.
-- **Next**: table extensions (AxTableExtension, name `Table.Model`), whose fields, field groups, indexes and relations go into the table of the engine and into ALTER TABLE. Then form extensions (AxFormExtension), which add controls.
-- **After that**: `[ExtensionOf]` with formStr, formDataSourceStr, formDataFieldStr and formControlStr in `src/engine/hierarchy.ts`, the event handlers of forms in `src/engine/system/handlers.ts`, and "Copy event handler method" at the Events node.
-- Not looked at in a browser yet: the design tree of a form, and the FastTabs in the window.
+- **Done, tested and looked at**: forms with their design tree, Simple List and Details Master from a right click on a table, display menu items, Start for both, FastTabs in the window, table extensions with "Create extension" and their ALTER TABLE.
+- **Done and tested**: Chain of Command with formStr, formDataSourceStr and formControlStr, event handlers for forms, data sources and buttons, the nodes Events with "Copy event handler method", and formDataSourceStr and formControlStr as functions.
+- **Open**: form extensions (AxFormExtension, name `Form.Model`), which add controls. Until then such a file stays in the solution as it is. They need a kind in `object-file.ts`, a shape, and in `extensions.ts` the control of the extension in the `Controls` of its Parent.
+- Says "Not supported yet": a second data source, methods and handlers of a single field (formDataFieldStr), controls that show a display method, extensions of the tables that come with XFORGE.
 
 ### Stage 3 is done when
 
@@ -114,6 +114,9 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - `tests/cdm.ts` fetches the source into `node_modules/.cache`, `tests/schema-files.ts` makes the small files from it (`npm run schema`). When their format changes, the folder needs another name, because the service worker never loads an opened file again.
 - `engine-files.ts` turns the objects into files for the engine and leads its errors back to the nodes. Data types go to the engine as files of the kind `edt` (`useOwnTypes` in `engine/types.ts`).
 
+- Forms: `form-shapes.ts` has the nodes and the order of their properties, `form-code.ts` joins the code of a form into one class and takes it apart again, `form-patterns.ts` writes new forms, `form-design.ts` turns the design into what the engine runs. `extensions.ts` puts the parts of table extensions behind those of their table, for Build and Synchronize, and leads problems back.
+- In the engine: `hierarchy.ts` links extensions of forms and their parts (a part without code gets an empty class in `formDecls`), and `system/handlers.ts` turns event handlers into Chain of Command (`FORM_EVENTS` has the names).
+
 ### Small decisions
 
 - Start takes the startup object of the project, else the open class with a main method, else the only class with one, or with tests. Otherwise it asks for a startup object.
@@ -137,6 +140,18 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - That a table extends another one is on its page, but it is no line of the map and no step of a path.
 - While the schema explorer is open, the panel with Output is hidden on wide screens, because the map needs the height.
 
+- Forms: a Details Master shows the grid and the FastTabs of the current row in one window. The panel at the side, the title and the quick filter are in the file, but they do nothing here. The form has its own New, Save, Undo and Delete, so a command button is only kept.
+- An entry of the menu makes a form and a display menu item with the same name, as F&O projects often have it. A menu item has names of its own kind, all other objects share one.
+- The code of a form with a problem in its design does not start. The message stands at the node.
+- In an extension of a data source or a button, only `element` leads to the variables of the form.
+
+### Sources of stage 4
+
+- Form patterns: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/user-interface/simple-list-form-pattern and https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/user-interface/details-master-form-pattern
+- Chain of Command: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/extensibility/method-wrapping-coc
+- Extensions and event handlers: https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/dev-itpro/extensibility/customize-model-elements-extensions
+- The files: 51 forms, 51 display menu items and 6 table extensions of XppTools (the commit of stage 1). A test reads and writes all of them.
+
 ### Sources of stage 3
 
 - The tables: https://github.com/microsoft/CDM/tree/c61b84d402a0dad68156ed9536f9f4084fa2607a/schemaDocuments/core/operationsCommon/Tables, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). NOTICE says what was changed.
@@ -151,6 +166,9 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 - What the SQL of real databases looks like: public scripts in zhixinTeam/QLSDelivery (AX 2012) and the tests of TrudAX/D365FO-DB-Sync. Nothing is copied from them.
 
 ### Unverified for Studio
+
+- Forms: the version and the style of the pattern Details Master in the file (left out), because XppTools has no such form. That a form opened from a record does not filter its rows by itself: here it shows all rows, F&O can do more with a dynalink.
+- Event handlers of forms: around which method each event comes, and that a cancelled ValidatingWrite still runs validateWrite itself. The names are from the reference, the times follow the names.
 
 - Relations: the words of the messages, that an empty field asks for nothing (also in a relation with several fields), and that validateWrite of a table looks at relations.
 - Delete actions: that delete() alone does not look at Restricted, and that related rows go before the row itself. "Not supported yet" stops these: deleting a row directly that is held with Cascade+Restricted, a cascade that comes to a row held with Restricted, and an On Delete that says something else than the delete action for the same relation.

@@ -42,8 +42,9 @@ A second page for those who want to practise development as it is done in Visual
 - **Relations and delete actions work.** validateField and validateWrite look for the related row, Restricted makes validateDelete false, and Cascade takes the related rows along.
 - **Schema explorer:** the names of 6,023 tables of F&O with 66,304 fields, their data types and related tables. Ask "which tables have ItemId?", open the page of a table, walk through the map from table to table, or let it find the shortest path between two tables. For the practice tables and your own ones it writes the X++ `select` with the join, ready to run.
 - **Open in Studio** in the menu of a project copies it. The project in the playground stays as it is.
+- **Forms and extensions.** A right click on a table makes a form with the pattern Simple List or Details Master and a display menu item for it, and Start opens the form. Extensions add fields to a table, and Chain of Command and event handlers work for tables, classes, forms, data sources and buttons.
 
-Studio is new. Forms, queries, data entities and security are not there yet. The SQL shows what happens to the tables; the exact statements of F&O are not public and can differ. Nobody has built files from Studio in F&O.
+Studio is new. Form extensions, queries, data entities and security are not there yet. The SQL shows what happens to the tables; the exact statements of F&O are not public and can differ. Nobody has built files from Studio in F&O.
 
 The schema explorer shows the [Common Data Model](https://github.com/microsoft/CDM) by Microsoft, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened and in another format; [NOTICE](NOTICE) says what was changed. It is of March 2022, so a real version can differ, and it does not have every table. It names the related tables but not the fields of the joins, and the page says so instead of guessing them.
 
