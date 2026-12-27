@@ -24,7 +24,7 @@ import { DiagnosticBag, positionAt, type Diagnostic, type SourceFile } from './s
 import { isSystemFile, systemFiles } from './system/files.ts';
 import { eventsOf, HANDLER_FILE, writeHandlers } from './system/handlers.ts';
 import { fieldId, parseTable, relationOf, SYSTEM_FIELDS, TABLEID, type TableCode, type TableInfo } from './tables.ts';
-import { isExtended, typeKey } from './types.ts';
+import { isExtended, typeKey, typeOfText, useOwnTypes } from './types.ts';
 import { periodCode } from './periods.ts';
 import { viewCode } from './views.ts';
 import { answer, goOn, runSlice, startState, type Frame, type StartOptions, type VmState } from './vm.ts';
@@ -42,7 +42,8 @@ const isOwnFile = (id: string): boolean => !isSystemFile(id) && !PRACTICE_TABLES
 /** Reads and checks all files of a project together. */
 export function compile(all: SourceFile[]): Compilation {
   // Scripts are for checkScript and startScript. The classes and tables of a project do not know them.
-  const files = all.filter((f) => f.kind !== 'sql' && f.kind !== 'text');
+  const files = all.filter((f) => !['sql', 'text', 'edt'].includes(f.kind!));
+  useOwnTypes(all.filter((f) => f.kind === 'edt').map(({ name, text }) => ({ name, type: typeOfText(text) })));
   const read = (file: SourceFile): FileUnit => {
     const bag = new DiagnosticBag(file);
     const isEnum = file.kind === 'enum';

@@ -5,8 +5,8 @@ export interface SourceFile {
   id: string;
   name: string;
   text: string;
-  /** Without a kind it is a file with X++ code. */
-  kind?: 'class' | 'enum' | 'table' | 'form' | 'label' | 'sql' | 'text';
+  /** Without a kind it is a file with X++ code. edt: a data type of Studio (useOwnTypes in types.ts). */
+  kind?: 'class' | 'enum' | 'table' | 'form' | 'label' | 'sql' | 'text' | 'edt';
 }
 
 export interface Position {

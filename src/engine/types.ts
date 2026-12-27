@@ -145,3 +145,20 @@ export const EXTENDED: ExtendedType[] = [
 export const EXTENDED_TYPES: Record<string, Type> = Object.fromEntries(EXTENDED.map((t) => [t.name.toLowerCase(), t.type]));
 
 export const isExtended = (name: string): boolean => Object.hasOwn(EXTENDED_TYPES, name.trim().toLowerCase());
+
+const OF_THE_SYSTEM = EXTENDED.length;
+/** Puts the data types of a project behind those of the system. A worker has one project at a time. */
+export function useOwnTypes(own: ExtendedType[]): void {
+  for (const { name } of EXTENDED.splice(OF_THE_SYSTEM)) delete EXTENDED_TYPES[name.toLowerCase()];
+  for (const t of own) {
+    if (isExtended(t.name)) continue;
+    EXTENDED.push(t);
+    EXTENDED_TYPES[t.name.toLowerCase()] = t.type;
+  }
+}
+
+/** The type of a data type file: str 20, real or enum NoYes. */
+export function typeOfText(text: string): Type {
+  const [k, more] = text.trim().split(' ');
+  return k === 'str' ? { k, length: Number(more) || undefined } : k === 'enum' ? { k, name: more } : ({ k } as Type);
+}

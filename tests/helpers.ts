@@ -31,6 +31,11 @@ export function run(first: string, others: Record<string, string> = {}, host: Pa
       return kind ? { id, name, text, kind: kind as SourceFile['kind'] } : { id, name: id, text };
     }),
   ];
+  return runFiles(files, startWith, host, answers, options);
+}
+
+/** Runs one of these files. */
+export function runFiles(files: SourceFile[], startWith: string, host: Partial<Host> = {}, answers: Answer[] = [], options: StartOptions = {}): Run {
   const result: Run = { log: [], levels: [], places: [], errors: [], questions: [], views: [], steps: 0 };
   const started = start(compile(files), startWith, {
     log: (level, text, at) => {
