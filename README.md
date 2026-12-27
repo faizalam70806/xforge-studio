@@ -29,6 +29,20 @@ Running X++ normally needs a development environment for Dynamics 365 Finance & 
 - **26 exercises that check themselves**, from the first `info` to joins and transactions. Run calls your code with more values, says in plain words what is still wrong, and there are hints and a solution.
 - **32 examples** from easy to hard.
 
+## XFORGE Studio
+
+A second page for those who want to practise development as it is done in Visual Studio: **https://faizalam70806.github.io/xforge/studio/**. The button "Studio" leads there.
+
+- **Solutions, projects and a model**, with a Solution Explorer, an Application Explorer, Properties, Output, Error List, Infolog and Data in the places that you know, for the mouse and for the keyboard.
+- **A designer for tables, data types and enums.** A table opens as a tree with its fields, field groups, indexes, relations, delete actions and methods. Properties says in one plain sentence what each property does, and which ones have no effect here.
+- **The files are the XML files of F&O.** What Studio does not know stays in the file as it was. Export gives a .zip with the folders of a model, and Import reads it again. It is not an .axpp file, because there is no public description of that format.
+- **Start** runs a class with the same engine and debugger as the playground.
+- **Open in Studio** in the menu of a project copies it. The project in the playground stays as it is.
+
+Studio is new. Synchronize, forms, queries, data entities and security are not there yet, and relations and delete actions have no effect yet. Nobody has built files from it in F&O.
+
+To check that no file gets damaged, a test reads and writes the 339 tables, data types, enums and classes of [XppTools](https://github.com/TrudAX/XppTools) by Denis Trunin (MIT License) and compares every byte. These files are not part of this project; the test fetches them.
+
 ## What it cannot do
 
 Forms with more than a grid and buttons, reports, data entities, batch jobs, security and Microsoft's business logic are not part of it. The program then stops with "Not supported yet" and the line, because a wrong result would be worse.
@@ -73,7 +87,8 @@ npm run dev
 | `npm test` | runs all tests |
 | `npm run conformance` | compares with the results of the real compiler |
 | `npm run compatibility` | runs all tests and writes COMPATIBILITY.md |
-| `npm run build` | builds the page into `dist` |
+| `npm run build` | builds both pages into `dist` |
+| `npm run size` | after a build, checks that the playground has not become bigger |
 
 ## How it is built
 

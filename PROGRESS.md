@@ -18,6 +18,68 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
+10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stage 1 of 6 is done. "Next" means: the next stage. See "XFORGE Studio".
+
+## XFORGE Studio
+
+Students without an F&O environment practise X++ development there as it is done in Visual Studio: design tables, data types and enums, write X++, build, synchronize, start, and later learn the table schema.
+
+### Fixed decisions
+
+- Same repo, same engine, own page. The playground stays as simple as it is and must not load more than before (`npm run size`, also in CI). Each page has a button to the other.
+- The object files of F&O are the truth. An object of Studio is the XML that Visual Studio writes (AxTable, AxEdt, AxEnum, AxClass). What Studio does not know stays in the file untouched. The engine gets its table design from this model.
+- Studio has solutions of its own in the storage of the browser: the database `xforge-studio`. The database `xpp-playground` stays at version 3, because an older page cannot open a newer one. So a rollback always works. "Open in Studio" copies a project.
+- No server, no login, no new dependency without asking.
+- Places and names as in Visual Studio, colours and icons of XFORGE, no logos or icons of Microsoft. Nothing dead: a menu entry without a function is left out, and a property without an effect says "Kept in the file, no effect here."
+- Not part of it: Microsoft's source code and business logic, reports, workflow, batch, real deployment. They stop with "Not supported yet".
+- F&O behaviour only from a source: the 817 snippets, Microsoft Learn, real object files. The rest stands under "Unverified for Studio".
+- There is no official description of .axpp. So the export is a .zip with the XML files in the folders of a model. If a real .axpp lies in `samples/`, look at it and support it.
+- Push and merge only after a yes, because main goes live by itself. Then everything goes in with one merge commit (`git merge --no-ff`), so that one `git revert -m 1` takes it all back.
+
+### Stages
+
+Before each stage from 2 on, write its "done when" here and show five lines. After each stage: tests, commit, this file, show it, stop. Tests of the changed part while working, pictures only at the end.
+
+1. **Done: objects and screen.** Solutions, tables, data types, enums and classes, the design tree, Properties, code, XML in and out, Start through the engine.
+2. Build and synchronize. Build checks code and design, a click on an error opens the node (both work since stage 1). Synchronize shows the SQL in Output (CREATE TABLE, later ALTER TABLE) with DATAAREAID, PARTITION, RECID and RECVERSION. Start says when a table is not synchronized. Effects in the engine: length and label of the data type, mandatory fields and unique indexes (they work since stage 1), relations in validateField and validateWrite, delete actions. The entry "Synchronize with database" and its button come with it; until then they are left out.
+3. Schema explorer. Source: github.com/microsoft/CDM, folder schemaDocuments/core/operationsCommon/Tables, CC BY 4.0, a fixed commit, only files without a version in the name: 6,023 tables with fields, data types and related tables, from March 2022. The page says so, and that a real version can differ. Name source and licence on the page, in README and in NOTICE. A script makes small files that the page loads on demand, and the service worker keeps only those that were opened. Search by table or field ("which tables have ItemId?"), a page for each table, a map (the table in the middle, at most 12 related ones, the rest on request, a click moves on), the shortest path between two tables (SalesLine to CustGroup). The source names the related table but not the fields of the join: say that, never guess them. For own tables and the practice tables the fields are known: offer the finished X++ select there.
+4. Forms with their design tree and the patterns Simple List and Details Master, display menu items, then table and form extensions, Chain of Command and event handlers from the Events node.
+5. Queries, views, data entities, then roles, duties and privileges.
+6. Ten guided labs, from an empty solution to a small module, checked like the exercises.
+
+### Stage 1, checked
+
+- With the mouse, and again with the keyboard only, from an empty solution: the data type CustLoanId, the enum CustLoanStatus, the table CustLoanTable with four fields, a unique index and a relation, find and exist, and a class. Start shows the rows, and after a reload everything is still there.
+- Export, delete, import: the four XML files are the same byte for byte (in the page and in `tests/studio-solution.test.ts`). The .zip itself only differs in the times of its entries.
+- Round trip with the 339 tables, data types, enums and classes of github.com/TrudAX/XppTools (MIT, commit 8f525fc, fetched by the test): read and written byte for byte without an exception, also after setting every property and the code to what they were. After adding and taking away nodes and methods again, three classes differ: a comment behind the last line of a method goes to the method below (`COMMENT_MOVES` in `tests/studio-roundtrip.test.ts`). The same test lists why an object that is made again from nothing can differ, and how often.
+- 1366x768 and 1920x1080, light and dark, red and navy at a glance, and 820 and 390 px, where the panels are tabs.
+- Not tried: a real phone, Safari and Firefox, and Studio without internet in a real browser (the lists of the service worker have tests).
+
+### Where things are
+
+- `studio/index.html`, `src/studio/main.ts`, `app.ts` (puts the window together), `studio.css`, `ui/` (tree, designer, Properties, explorers, menus, dialogs, Output).
+- `xml-tree.ts` reads XML and keeps every blank of it. `object-file.ts` is one object: properties, nodes, code. `shapes.ts` says which nodes and properties an object has, in the order of real files. `design.ts` has the sentences for the properties, `sheets.ts` what Properties shows.
+- `solution.ts` holds the objects of the open solution with Undo, `db.ts` stores them, `archive.ts` does the .zip and the copy from the playground.
+- `engine-files.ts` turns the objects into files for the engine and leads its errors back to the nodes. Data types go to the engine as files of the kind `edt` (`useOwnTypes` in `engine/types.ts`).
+
+### Small decisions
+
+- Start takes the startup object of the project, else the open class with a main method, else the only class with one, or with tests. Otherwise it asks for a startup object.
+- Build is a check of code and design, there is no file that it makes. "No change" means that nothing in the solution is different from the last build of the project. Clean forgets that.
+- A new name in the Solution Explorer or in the design changes the object itself, and its class line. What uses the old name is in the Error List then. F2 in the code changes all uses in the code.
+- The rows of a solution are not part of an export. Text files that a program writes are not kept in Studio, and Output says so.
+- The practice tables, system enums and data types are in the Application Explorer, and nobody can change them.
+- A phone opens an object with one touch. Under 360 px the playground has no room for the button "Studio"; its search has the command.
+- An index in a file of F&O without AllowDuplicates is unique, as real files show. The import and the export of the playground had this the wrong way round until now.
+
+### Unverified for Studio
+
+- The place of properties that no real file has, in the order of the file: Abstract, Extends, InstanceRelationType, SupportInheritance, ValidTimeState and some more. They follow the alphabet, as the others do.
+- What a new object starts with: a new index allows duplicates, a new enum has Use Enum Value No, and the names of new items and the text of a new method.
+- The type names of the data types for whole numbers, reals, dates, times and guids that XppTools does not have follow the others.
+- The menu names of the kinds of relations, and the wording of the lines of Build.
+- That an enum field without an enum is an error, and with which words.
+
 ## State of step 9
 
 - Debugger, engine (`src/engine/debug.ts`): a program that starts with `debug` gets a `HALT` in front of each statement, all others stay as they are and lose no time. `state.debug` holds the breakpoints and how to go on. `Inspector` turns the values into text and gives what is inside of them on request. `linesToStop` tells which lines have a statement.
@@ -81,12 +143,13 @@ Proposal: stay without accounts until students ask for it. If it is wanted, take
 
 ## Commands
 
-- `npm run dev`: the page at http://localhost:5173/xforge/
+- `npm run dev`: the page at http://localhost:5173/xforge/, Studio at http://localhost:5173/xforge/studio/
 - `npm test`: all tests, in Node without a build
 - `npm run conformance`: counts and wrong results against the real compiler; add `-- open` for the gaps
 - `npm run compatibility`: runs all tests and writes COMPATIBILITY.md; add `-- check` to only compare, as CI does
 - `node tests/examples.test.ts --write`: writes the expected output of the examples again, after a wanted change
-- `npm run build`: type check and the page in `dist`
+- `npm run build`: type check and both pages in `dist`
+- `npm run size`: after a build, compares what the playground loads with the time before Studio
 
 ## State after step 2
 
@@ -172,7 +235,7 @@ Proposal: stay without accounts until students ask for it. If it is wanted, take
 - A `div` in a where calculates with decimals, as the case of the real compiler shows.
 - Examples run on fresh practice rows each time and store nothing, so that they always give the same result.
 - The code for .zip files is part of this project (140 lines), so there is no dependency for it. It uses the browser's own compression.
-- The storage in the browser has version 2 (`items`, `data`, `versions`). Files from version 1 stay.
+- The storage in the browser has version 3 (`items`, `data`, `versions`, `folders`), and it stays at 3. Files from older versions stay.
 - Limits for tables: 100,000 rows in a table, 30 million rows looked at in one search.
 - "Did you mean" needs a close name, at most one wrong letter in four. Otherwise the message hides that a class belongs to Dynamics 365.
 - Methods on a text such as `.length()` are refused, with the X++ function in the message. The real compiler may allow some of them through .NET.
