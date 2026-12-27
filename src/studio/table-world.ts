@@ -34,6 +34,9 @@ function rank(query: string, name: string, label = ''): number | undefined {
   return start > 0 ? 5 : undefined;
 }
 
+/** The first word of a name: Sales of SalesLine. */
+const familyOf = (name: string): string => /^[A-Z]*[a-z0-9]*/.exec(name)![0];
+
 const cleaned = (query: string): string => query.trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** "Which tables have ItemId?" asks for a field. */
@@ -73,22 +76,32 @@ export class TableWorld {
     return (name) => this.known.get(name.toLowerCase())?.id !== undefined;
   }
 
-  private important(names: Iterable<string>): string[] {
-    const rest = (name: string): number => (name === HUB ? -1 : this.isOwn(name) ? Infinity : this.tables.weight(name));
-    return [...names].sort((a, b) => (rest(b) === rest(a) ? 0 : rest(b) - rest(a)));
+  /**
+   * First those with known joins, then those that many others point to. One of the same family, such as SalesTable for SalesLine,
+   * counts four times. CompanyInfo is the last one.
+   */
+  private important(from: string, names: Iterable<string>): string[] {
+    const family = familyOf(from);
+    const value = (name: string): number => {
+      if (name === HUB) return -1;
+      if (this.isOwn(name)) return 1e9;
+      return (this.joins(from, name).length || this.joins(name, from).length ? 1e6 : 0) + this.tables.weight(name) * (familyOf(name) === family ? 4 : 1);
+    };
+    const values = new Map([...names].map((n) => [n, value(n)]));
+    return [...values.keys()].sort((a, b) => values.get(b)! - values.get(a)!);
   }
 
-  /** The tables that this one points to. The well-known ones come first, CompanyInfo is the last one. */
+  /** The tables that this one points to, the most important ones first. */
   targets(name: string): string[] {
     const own = this.known.get(name.toLowerCase())?.joins.map((j) => this.get(j.to)?.table.name).filter((n) => n !== undefined) ?? [];
-    return this.important(new Set([...own, ...this.tables.targets(name)]));
+    return this.important(name, new Set([...own, ...this.tables.targets(name)]));
   }
 
   /** The tables that point to this one. */
   pointing(name: string): string[] {
     const key = name.toLowerCase();
     const own = [...this.known.values()].filter((t) => t.joins.some((j) => j.to.toLowerCase() === key)).map((t) => this.get(t.name)!.table.name);
-    return this.important(new Set([...own, ...this.tables.pointing(name)]));
+    return this.important(name, new Set([...own, ...this.tables.pointing(name)]));
   }
 
   /** What is known about the fields between two tables, in the direction from the first one to the second one. */

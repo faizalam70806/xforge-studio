@@ -10,6 +10,7 @@ import type { FoFile } from '../store/fo-files.ts';
 import { ProjectRows } from '../store/rows.ts';
 import { Workspace } from '../store/workspace.ts';
 import { readZip, writeZip, ZipProblem, type Entry } from '../store/zip.ts';
+import { CODE_COLOURS } from '../ui/code-colours.ts';
 import { DataView } from '../ui/data-view.ts';
 import { addTaps, h, icon, iconButton, isMac, press, splitter } from '../ui/dom.ts';
 import { createEditor, isMobileBrowser, type CodeEditor } from '../ui/editor.ts';
@@ -27,16 +28,20 @@ import { StudioDatabase } from './db.ts';
 import { setProperty, titleOf } from './design.ts';
 import { DataTypes, engineFiles, problemsOf, type EngineFiles, type Problem, type Source } from './engine-files.ts';
 import { ITEMS } from './items.ts';
+import { knownTables, selectClass } from './joins.ts';
 import { DesignProblem, ObjectFile, type Path } from './object-file.ts';
+import { SCHEMA, SchemaFiles } from './schema.ts';
 import { nodeSheet, projectSheet, solutionSheet, systemSheet } from './sheets.ts';
 import { isObject, modelName, newSolution, Solution, type Project, type Stored, type StoredObject, type StoredSolution } from './solution.ts';
 import { practiceTable } from './system-objects.ts';
+import { TableWorld } from './table-world.ts';
 import { ApplicationExplorer, SolutionExplorer } from './ui/explorers.ts';
 import { askForm, askNewItem, confirmStep } from './ui/dialogs.ts';
 import { Designer } from './ui/designer.ts';
 import { menuBar } from './ui/menu-bar.ts';
 import { Output } from './ui/output.ts';
 import { Properties, type PropertySheet } from './ui/properties.ts';
+import { SchemaExplorer, type Place } from './ui/schema-explorer.ts';
 import { loadStudioView, saveStudioView } from './view.ts';
 
 const CHECK_DELAY = 250;
@@ -56,6 +61,8 @@ interface ShownError extends Diagnostic {
 
 /** An object that comes with XFORGE has its name for an id. */
 export const PRACTICE = '@';
+/** The tab of the schema explorer. It belongs to no object, so it stays when another solution opens. */
+const SCHEMA_TAB = 'schema:';
 
 export class Studio {
   private readonly root: HTMLElement;
@@ -65,7 +72,10 @@ export class Studio {
   private readonly database: SolutionDatabase;
   private readonly view = loadStudioView();
   private readonly expanded = new Set(this.view.expanded);
-  private readonly themes = new Themes(this.view, () => this.storeView(), (theme) => this.codeEditor?.setTheme(theme));
+  private readonly themes = new Themes(this.view, () => this.storeView(), (theme) => {
+    this.codeEditor?.setTheme(theme);
+    for (const [name, colour] of Object.entries(CODE_COLOURS[theme])) this.root.style.setProperty(`--code-${name}`, `#${colour}`);
+  });
   private readonly language = new Language();
   private readonly runner = new Runner();
   private solution: Solution | undefined;
@@ -79,6 +89,13 @@ export class Studio {
   private readonly properties = new Properties();
   private readonly solutionExplorer: SolutionExplorer;
   private readonly applicationExplorer: ApplicationExplorer;
+  private schema: SchemaExplorer | undefined;
+  private world: { files: SourceFile[]; world: TableWorld } | undefined;
+  private readonly schemaFiles = new SchemaFiles(async (name) => {
+    const response = await fetch(`${import.meta.env.BASE_URL}${SCHEMA}${name}.json`);
+    if (!response.ok) throw new Error(`${name}: ${response.status}`);
+    return response.json();
+  });
   /** Which part the Properties window is about. */
   private subject: 'editor' | 'solution' | 'explorer' = 'solution';
 
@@ -368,9 +385,9 @@ export class Studio {
       if (!isRemote) this.saver?.add(change);
       this.changed(change.put.filter(isObject), change.remove);
     };
-    if (!isSame) Object.assign(this.view, { solution: info.id, tabs: [], active: undefined });
+    if (!isSame) Object.assign(this.view, { solution: info.id, tabs: this.view.tabs.filter((tab) => tab === SCHEMA_TAB), active: undefined });
     this.view.tabs = this.view.tabs.filter((tab) => this.exists(tab));
-    if (!this.view.active || !this.view.tabs.includes(this.view.active)) this.view.active = this.view.tabs.at(-1);
+    if (!this.view.active || !this.view.tabs.includes(this.view.active)) this.view.active = isSame ? this.view.tabs.at(-1) : undefined;
     this.dataView.choose('');
     this.expanded.add('solution');
     for (const p of info.projects) this.expanded.add(p.id);
@@ -397,7 +414,7 @@ export class Studio {
 
   private async close(): Promise<void> {
     await this.leave();
-    Object.assign(this.view, { solution: undefined, tabs: [], active: undefined });
+    Object.assign(this.view, { solution: undefined, tabs: this.view.tabs.filter((tab) => tab === SCHEMA_TAB), active: undefined });
     this.storeView();
     this.renderAll();
     await this.drawStart();
@@ -420,7 +437,8 @@ export class Studio {
       h('p', { class: 'start-text' }, 'Design tables, data types and enums, write X++ and run it, with the windows and names that you know from Visual Studio. No Dynamics 365 environment is needed.'),
       h('div', { class: 'empty-keys' },
         h('button', { type: 'button', class: 'key strong', onclick: () => this.newSolution() }, icon('plus'), 'New solution'),
-        h('button', { type: 'button', class: 'key', onclick: () => this.import() }, icon('upload'), 'Import a .zip')),
+        h('button', { type: 'button', class: 'key', onclick: () => this.import() }, icon('upload'), 'Import a .zip'),
+        h('button', { type: 'button', class: 'key', onclick: () => this.openSchema() }, icon('search'), 'Explore the F&O tables')),
       ...(all.length ? [h('h3', {}, 'Your solutions'), h('ul', { class: 'start-list' }, ...all.map((s) => h('li', {}, h('button', { type: 'button', onclick: () => void this.open(s) }, icon('project'), h('span', {}, s.name), h('small', {}, new Date(s.opened).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' }))))))] : []),
       h('p', { class: 'start-legal' }, 'XFORGE Studio is a learning tool. It is not Microsoft\'s compiler and not affiliated with Microsoft.'),
     );
@@ -517,6 +535,7 @@ export class Studio {
     this.renderTabs();
     this.showTarget();
     if (!this.view.active) void this.drawStart();
+    if (this.view.active === SCHEMA_TAB) void this.schema?.render();
     this.showSheet();
     this.checkSoon();
   }
@@ -689,6 +708,7 @@ export class Studio {
   }
 
   private exists(tab: string): boolean {
+    if (tab === SCHEMA_TAB) return true;
     const file = this.fileOf(tab.slice(tab.indexOf(':') + 1));
     return file !== undefined && (tab.startsWith('design:') ? file.kind !== 'AxClass' : file.hasCode);
   }
@@ -739,13 +759,18 @@ export class Studio {
   private showActive(): void {
     const { active } = this;
     const isCode = active?.part === 'code';
-    this.start.hidden = active !== undefined;
+    const isSchema = this.view.active === SCHEMA_TAB;
+    this.start.hidden = active !== undefined || isSchema;
+    this.root.classList.toggle('has-schema', isSchema);
+    if (isSchema && this.schema) void this.schema.render();
+    else if (isSchema) this.addSchema();
+    if (this.schema) this.schema.element.hidden = !isSchema;
     if (this.codeEditor) this.codeEditor.element.hidden = !isCode;
     for (const [id, designer] of this.designers) designer.element.hidden = isCode || id !== active?.id;
     this.cursorText.textContent = '';
     if (!active) {
       this.subject = 'solution';
-      void this.drawStart();
+      if (!isSchema) void this.drawStart();
     } else {
       if (isCode && this.codeEditor) {
         this.codeEditor.show(active.id, this.codeOf(active.id), { readOnly: active.id.startsWith(PRACTICE) });
@@ -757,6 +782,39 @@ export class Studio {
     }
     this.showSheet();
     this.showTarget();
+  }
+
+  private addSchema(): void {
+    this.schema = new SchemaExplorer({
+      files: this.schemaFiles,
+      world: async () => {
+        const tables = await this.schemaFiles.tables();
+        const { files } = this;
+        if (this.world?.files !== files) this.world = { files, world: new TableWorld(tables, knownTables(this.sources)) };
+        return this.world.world;
+      },
+      addClass: () => (this.solution && this.project ? ({ name, text }) => this.addClass(name, text) : undefined),
+      open: ({ id, name }) => this.openDesign(id ?? PRACTICE + name),
+      placeChanged: (place) => {
+        this.view.schema = place;
+        this.storeView();
+      },
+    }, this.view.schema);
+    this.editorHost.append(this.schema.element);
+  }
+
+  private openSchema(place?: Place): void {
+    this.showTab(SCHEMA_TAB);
+    if (place) this.schema!.go(place);
+    this.schema!.focus();
+  }
+
+  /** Makes a runnable class and opens it. */
+  private addClass(start: string, text: string): void {
+    const solution = this.solution!;
+    let name = start;
+    for (let n = 2; solution.find(name); n++) name = `${start}${n}`;
+    this.attempt(() => this.openObject(solution.add(this.project!.id, ObjectFile.create('AxClass', name, { code: selectClass(name, text) }))));
   }
 
   private addDesigner(id: string): void {
@@ -779,6 +837,7 @@ export class Studio {
   }
 
   private forget(tab: string): void {
+    if (tab === SCHEMA_TAB) return;
     const id = tab.slice(tab.indexOf(':') + 1);
     if (tab.startsWith('code:')) return void this.codeEditor?.close(id);
     this.designers.get(id)?.element.remove();
@@ -805,7 +864,7 @@ export class Studio {
     tabBar.replaceChildren(...view.tabs.map((tab) => {
       const [part, id] = [tab.slice(0, tab.indexOf(':')), tab.slice(tab.indexOf(':') + 1)];
       const file = this.fileOf(id);
-      const name = part === 'design' ? `${this.nameOf(id)} [Design]` : `${this.nameOf(id)}.xpp`;
+      const name = tab === SCHEMA_TAB ? 'Schema explorer' : part === 'design' ? `${this.nameOf(id)} [Design]` : `${this.nameOf(id)}.xpp`;
       const isActive = tab === view.active;
       const errors = this.problems.filter((p) => p.id === id && (p.path !== undefined) === (part === 'design')).length;
       return h(
@@ -815,7 +874,7 @@ export class Studio {
           type: 'button', role: 'tab', 'aria-selected': String(isActive), tabindex: isActive ? 0 : -1,
           onclick: () => this.showTab(tab),
           onkeydown: (e: KeyboardEvent) => this.tabKey(e, tab),
-        }, icon(part === 'code' ? 'class' : file?.kind === 'AxTable' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : 'type'), name),
+        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : 'type'), name),
         iconButton('close', `Close ${name}`, () => this.closeTab(tab)),
       );
     }));
@@ -994,7 +1053,7 @@ export class Studio {
     if (!solution || this.runner.running) return;
     void this.saver?.flush();
     this.showPart('results');
-    this.panel.show('output');
+    this.showPanel('output');
     this.output.start();
     const projects = only ? [only] : solution.info.projects;
     const { stamp } = this;
@@ -1017,14 +1076,14 @@ export class Studio {
     const rest = projects.length - wanted.length;
     const parts = [`${wanted.length - failed} succeeded`, `${failed} failed`, `${rest} had no change`];
     this.output.line(`Build: ${parts.join(', ')}. It took ${duration(performance.now() - from)}`, 'head');
-    if (failed) this.panel.show('errors');
+    if (failed) this.showPanel('errors');
     this.statusText.textContent = failed ? 'Build failed' : 'Build succeeded';
   }
 
   private clean(projects: Project[]): void {
     for (const { id } of projects) this.built.delete(id);
     this.showPart('results');
-    this.panel.show('output');
+    this.showPanel('output');
     this.output.start();
     for (const { name } of projects) this.output.line(`${name}: the result of the last build is gone. The next build looks at every object again`, 'good');
   }
@@ -1055,7 +1114,7 @@ export class Studio {
       });
     }
     this.showPart('results');
-    this.panel.show('output');
+    this.showPanel('output');
     this.output.start();
     this.output.line(`Synchronize started: ${only ? `project ${only.name}` : `solution ${solution.info.name}`}`, 'head');
     for (const { name } of broken) this.output.line(`${name} has errors in its design, so the database keeps what it has. Build shows them`, 'error');
@@ -1144,6 +1203,7 @@ export class Studio {
     const { solution, target } = this;
     if (!solution || this.runner.running || this.isStarting) return;
     if (!target) {
+      this.showPanel();
       this.panel.start();
       this.showPart('results');
       const can = solution.of(solution.info.startup).filter((o) => this.isRunnable(o));
@@ -1161,6 +1221,7 @@ export class Studio {
   }
 
   private begin(solution: Solution, target: StoredObject, mode: RunMode): void {
+    this.showPanel();
     this.panel.start();
     this.panel.hasVariables(false);
     this.showPart('results');
@@ -1191,7 +1252,7 @@ export class Studio {
     this.root.classList.add('paused');
     const isFirst = this.debug.paused(stop);
     this.panel.hasVariables(true);
-    if (isFirst) this.panel.show('debug');
+    if (isFirst) this.showPanel('debug');
     this.statusText.textContent = `Paused. ${this.debug.where}`;
   }
 
@@ -1260,9 +1321,15 @@ export class Studio {
     this.showView('data');
   }
 
+  /** The schema explorer covers the results until there is something new in them. */
+  private showPanel(view?: PanelView): void {
+    this.root.classList.remove('has-schema');
+    if (view) this.panel.show(view);
+  }
+
   private showView(view: PanelView): void {
     this.showPart('results');
-    this.panel.show(view);
+    this.showPanel(view);
     this.root.querySelector<HTMLElement>(`#view-${view}`)?.focus();
   }
 
@@ -1291,6 +1358,7 @@ export class Studio {
         { label: 'Solution Explorer', isApart: this.active !== undefined, keys: `${ctrl}Alt+L`, run: () => this.focusSolution() },
         { label: 'Application Explorer', run: () => (this.showPart('explorer'), this.toggleExplorer(true)) },
         { label: 'Properties', keys: 'F4', run: () => this.focusProperties() },
+        { label: 'Schema explorer', icon: 'search', run: () => this.openSchema() },
         ...(['output', 'errors', 'log', 'data'] as const).map((view, i): MenuEntry => ({ label: VIEWS[view], isApart: i === 0, run: () => this.showView(view) })),
         ...THEMES.map(({ theme, name, sign }, i): MenuEntry => ({ label: `${name} theme`, icon: theme === this.themes.theme ? 'check' : sign, isApart: i === 0, run: () => this.themes.use(theme) })),
       ],
@@ -1319,7 +1387,8 @@ export class Studio {
         { label: 'Delete all breakpoints', disabled: !this.debug.hasBreaks(), run: () => this.debug.removeAll() },
       ],
       'Dynamics 365': () => [
-        { label: 'Application Explorer', icon: 'search', run: () => (this.showPart('explorer'), this.toggleExplorer(true)) },
+        { label: 'Application Explorer', icon: 'folder', run: () => (this.showPart('explorer'), this.toggleExplorer(true)) },
+        { label: 'Schema explorer: the tables of F&O', icon: 'search', run: () => this.openSchema() },
         ...when(has(), { label: 'Synchronize database', icon: 'sync', isApart: true, run: () => void this.synchronize() }),
         ...when(this.project !== undefined, { label: 'Model of the project…', isApart: true, run: () => this.changeModel(this.project!) }, { label: 'Export the project', icon: 'download', run: () => void this.export(this.project!.id) }),
         { label: 'Import a model from a .zip…', icon: 'upload', run: () => this.import() },
@@ -1365,6 +1434,7 @@ export class Studio {
       ...(kind === 'AxClass' ? [] : [{ label: 'Open the designer', icon: 'table', keys: 'Enter', run: () => this.openDesign(id) } as const]),
       ...(this.fileOf(id)?.hasCode ? [{ label: 'View code', icon: 'class', keys: kind === 'AxClass' ? 'Enter' : 'F7', run: () => this.openCode(id) } as const] : []),
       ...(kind === 'AxTable' && this.ownTables().includes(object.name) ? [{ label: 'Show the rows', icon: 'view', run: () => this.showData(object.name) } as const, { label: 'Delete all rows', run: () => void this.emptyTable(object.name) }] : []),
+      ...(kind === 'AxTable' ? [{ label: 'Show in the schema explorer', icon: 'search', run: () => this.openSchema({ view: 'table', name: object.name }) } as const] : []),
       ...(this.isRunnable(object) ? [
         isStartup ? { label: 'Do not start with this one', isApart: true, run: () => this.solution!.setProject(project, { startup: undefined }) }
         : { label: 'Set as startup object', icon: 'play', isApart: true, run: () => this.setStartup(object) } as const,
@@ -1380,6 +1450,7 @@ export class Studio {
       { label: 'Open the designer', icon: 'table', keys: 'Enter', run: () => this.openDesign(id) },
       { label: 'View code', icon: 'class', run: () => this.openCode(id) },
       { label: 'Show the rows', icon: 'view', run: () => this.showData(id.slice(1)) },
+      { label: 'Show in the schema explorer', icon: 'search', run: () => this.openSchema({ view: 'table', name: id.slice(1) }) },
     ];
   }
 

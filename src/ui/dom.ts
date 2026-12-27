@@ -66,7 +66,7 @@ const ICONS = {
 } as const;
 
 /** Studio brings more of them along, so that the playground does not have to load them. */
-export type IconName = keyof typeof ICONS | 'type' | 'field' | 'group' | 'key' | 'relation' | 'element' | 'method' | 'event';
+export type IconName = keyof typeof ICONS | 'type' | 'field' | 'group' | 'key' | 'relation' | 'element' | 'method' | 'event' | 'back' | 'next';
 const icons: Partial<Record<IconName, string>> = ICONS;
 export const addIcons = (more: Partial<Record<IconName, string>>): void => void Object.assign(icons, more);
 

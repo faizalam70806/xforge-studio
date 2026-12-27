@@ -1,6 +1,7 @@
 // What Studio looks like: the open solution, tabs, trees and sizes. The playground has its own.
 
 import { load, loadView, save, type Theme } from '../ui/view-state.ts';
+import type { Place } from './ui/schema-explorer.ts';
 
 export interface StudioView {
   solution?: string;
@@ -15,6 +16,8 @@ export interface StudioView {
   tree: number;
   panel: number;
   breaks: Record<string, number[]>;
+  /** What the schema explorer has shown last. */
+  schema?: Place;
   theme: 'system' | Theme;
 }
 
