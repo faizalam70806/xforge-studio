@@ -6,7 +6,7 @@ import { filesOf, serviceWorker } from '../src/offline/build.ts';
 import { SCHEMA } from '../src/studio/schema.ts';
 
 const ORIGIN = 'https://example.test';
-const BASE = '/xforge/';
+const BASE = '/xforge-studio/';
 
 /** As much of a browser as the service worker needs. */
 class Browser {
@@ -99,7 +99,7 @@ test('after the first visit, the page opens without internet', async () => {
 test('it leaves everything else to the browser', async () => {
   const browser = new Browser();
   const worker = browser.start(serviceWorker(files(1)));
-  for (const [path, more] of [['https://other.test/xforge/a.js', {}], ['/another-page/', {}], ['icon.svg', { method: 'POST' }], ['other.html', { mode: 'navigate' }]] as const) assert.equal(await worker.get(path, more), undefined, path);
+  for (const [path, more] of [['https://other.test/xforge-studio/a.js', {}], ['/another-page/', {}], ['icon.svg', { method: 'POST' }], ['other.html', { mode: 'navigate' }]] as const) assert.equal(await worker.get(path, more), undefined, path);
 });
 
 test('a new version waits, takes over whole, and keeps the one before for other tabs', async () => {
@@ -178,7 +178,7 @@ test('of the tables of F&O only the opened files are kept, also in the versions 
 });
 
 test('the build knows which files a page can load', () => {
-  const built = new Map([['index.html', '<script src="/xforge/assets/a-1.js">'], ['studio/index.html', '<script src="/xforge/assets/s-1.js">'], ['assets/a-1.js', 'import"./both-1.js";import("./late-1.js")'], ['assets/both-1.js', ''], ['assets/late-1.js', 'new Worker("worker-1.js")'], ['assets/worker-1.js', ''], ['assets/s-1.js', 'import"./both-1.js"'], ['icon.svg', '']]);
+  const built = new Map([['index.html', '<script src="/xforge-studio/assets/a-1.js">'], ['studio/index.html', '<script src="/xforge-studio/assets/s-1.js">'], ['assets/a-1.js', 'import"./both-1.js";import("./late-1.js")'], ['assets/both-1.js', ''], ['assets/late-1.js', 'new Worker("worker-1.js")'], ['assets/worker-1.js', ''], ['assets/s-1.js', 'import"./both-1.js"'], ['icon.svg', '']]);
   assert.deepEqual([...filesOf(built, 'index.html')].sort(), ['assets/a-1.js', 'assets/both-1.js', 'assets/late-1.js', 'assets/worker-1.js', 'index.html']);
   assert.deepEqual([...filesOf(built, 'studio/index.html')].sort(), ['assets/both-1.js', 'assets/s-1.js', 'studio/index.html']);
 });
@@ -204,4 +204,10 @@ test('the manifest names files that are there', () => {
   const { icons, start_url: start, scope } = JSON.parse(readFileSync(new URL('manifest.webmanifest', folder), 'utf8')) as { icons: { src: string }[]; start_url: string; scope: string };
   const there = readdirSync(folder);
   assert.deepEqual([start, scope, icons.filter(({ src }) => !there.includes(src))], ['./', './', []]);
+});
+
+test('the playground on the same origin does not remove the files of Studio', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const prefix = /const PREFIX = '(.+)'/.exec(await readFile('src/offline/service-worker.js', 'utf8'))![1];
+  assert.ok(!prefix.startsWith('xforge-') && !'xforge-'.startsWith(prefix), prefix);
 });

@@ -35,10 +35,10 @@ jobs:
         with:
           path: dist
 
-  # Only what passed all tests goes to https://faizalam70806.github.io/xforge/
+  # Only what passed all tests goes to the page. A private repository has none, so it stops after the tests.
   page:
     needs: tests
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.private
     runs-on: ubuntu-latest
     permissions:
       pages: write

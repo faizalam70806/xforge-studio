@@ -1,37 +1,23 @@
-<img src=".github/banner.svg" width="100%" alt="XFORGE++. Write X++ in your browser and see what it does. An anvil, and the two plus signs fly off it as sparks.">
+# XFORGE Studio
 
-# XFORGE++
-
-A playground for X++: write it in the browser, press Run and see the result. No Dynamics 365 environment, no login, no server.
-
-**Open it: https://faizalam70806.github.io/xforge/**
+Practise X++ development the way it is done in Visual Studio: design tables, forms, queries and security roles, write X++, build, synchronize and start. It runs in the browser, without a Dynamics 365 environment, a login or a server.
 
 > **This is a learning tool.** It is not Microsoft's compiler, and it is not affiliated with Microsoft. Code that runs here must still be compiled in F&O.
 
 Running X++ normally needs a development environment for Dynamics 365 Finance & Operations. That is a lot of money for somebody who only wants to learn the language, and Microsoft's free trial environments [do not support development with Visual Studio](https://learn.microsoft.com/en-us/power-platform/admin/unified-experience/admin-trials).
 
-## What it can do
+## Start it
 
-- **Editor** with X++ colours, suggestions and red underlines while you type. The mouse on a word explains it, F12 goes to its definition, F2 renames it in all files, and Shift+Alt+F puts the code in order. Phones and tablets have an editor of their own, with a row of signs and suggestions above the keyboard.
-- **Errors in plain words.** Many have a button that repairs the line. Habits from Java, C#, Python and JavaScript, such as `System.out.println` or `elif`, are recognised and get the X++ way of writing it.
-- **Build, Run and Stop.** The output appears in an Infolog. An endless loop does not freeze the page.
-- **Debugger** with the keys of Visual Studio. A click beside a line sets a breakpoint, F10 and F11 go through the program step by step, and the Variables view shows every value and marks what the last step has changed. After an error it shows what the variables held at that moment.
-- **Projects** with folders, classes, enums, tables, label files, SQL scripts and text files that a program can read and write. Everything saves itself in the browser.
-- **Folders on your computer.** In Chrome and Edge, a project can be a real folder: the page reads and writes its `.xpp` and `.sql` files, so that other editors and Git can use them too. Other browsers can import a folder. All of them can download and upload a project as a .zip file.
-- **Tables** with fields, indexes and methods, `select` with joins, groups and transactions, and a panel that shows the rows. A table can extend another one, and a view reads its rows from other tables. Small practice versions of CustTable, SalesLine and eight more tables are there from the start, with made-up rows.
-- **Simple forms.** A form file shows the rows of one table in a grid, with buttons. Its form class, data source and buttons have the methods that F&O developers know, such as `init`, `active`, `validateWrite` and `clicked`. A form of F&O can do far more and looks different.
-- **T-SQL.** A `.sql` file runs SELECT, INSERT, UPDATE, DELETE, MERGE, CREATE TABLE, procedures and more on the same rows. X++ can send SQL too, with `Connection` and `Statement`.
-- **Working versions.** Each run without an error keeps that version of the file, the last 20 of them. You can open, compare and restore them.
-- **Unit tests.** A class that extends SysTestCase shows for each test method whether it passed.
-- **Files from Visual Studio.** Choose the folder of an F&O model, and its classes, enums and tables become a project here. The page lists what it had to leave out, such as forms and security. A project can go back as the XML files of F&O. Nobody has built such files in F&O yet, so check them there.
-- **Share a program as a link.** The code is packed into the address itself, behind the `#`, which a browser does not send to any server. Whoever opens it gets the files as a new project. Nothing starts by itself.
-- **Works without internet.** After the first visit, the page is on your computer and opens offline. Chrome and Edge can install it like an app, with the button under the files. On an iPhone or iPad, use Share and then Add to Home Screen.
-- **26 exercises that check themselves**, from the first `info` to joins and transactions. Run calls your code with more values, says in plain words what is still wrong, and there are hints and a solution.
-- **32 examples** from easy to hard.
+With Node.js 24, on your computer:
 
-## XFORGE Studio
+```bash
+npm install
+npm run dev
+```
 
-A second page for those who want to practise development as it is done in Visual Studio: **https://faizalam70806.github.io/xforge/studio/**. The button "Studio" leads there.
+Then open http://localhost:5173/xforge-studio/studio/
+
+## What Studio can do
 
 - **Solutions, projects and a model**, with a Solution Explorer, an Application Explorer, Properties, Output, Error List, Infolog and Data in the places that you know, for the mouse and for the keyboard.
 - **A designer for tables, data types and enums.** A table opens as a tree with its fields, field groups, indexes, relations, delete actions and methods. Properties says in one plain sentence what each property does, and which ones have no effect here.
@@ -49,6 +35,29 @@ Studio is new. It has queries, and roles, duties and privileges, but a role does
 The schema explorer shows the [Common Data Model](https://github.com/microsoft/CDM) by Microsoft, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened and in another format; [NOTICE](NOTICE) says what was changed. It is of March 2022, so a real version can differ, and it does not have every table. It names the related tables but not the fields of the joins, and the page says so instead of guessing them.
 
 To check that no file gets damaged, a test reads and writes the 339 tables, data types, enums and classes of [XppTools](https://github.com/TrudAX/XppTools) by Denis Trunin (MIT License) and compares every byte. These files are not part of this project; the test fetches them.
+
+## The playground
+
+<img src=".github/banner.svg" width="100%" alt="XFORGE++. Write X++ in your browser and see what it does. An anvil, and the two plus signs fly off it as sparks.">
+
+Studio uses the engine of [XFORGE++](https://github.com/faizalam70806/xforge), the simple playground for X++: write it in the browser, press Run and see the result. The playground has its own repository and is open at https://faizalam70806.github.io/xforge/. This repository has a copy, because Studio needs its engine, debugger and editor, and because the button "Open in Studio" takes a project along. What the playground can do:
+
+- **Editor** with X++ colours, suggestions and red underlines while you type. The mouse on a word explains it, F12 goes to its definition, F2 renames it in all files, and Shift+Alt+F puts the code in order. Phones and tablets have an editor of their own, with a row of signs and suggestions above the keyboard.
+- **Errors in plain words.** Many have a button that repairs the line. Habits from Java, C#, Python and JavaScript, such as `System.out.println` or `elif`, are recognised and get the X++ way of writing it.
+- **Build, Run and Stop.** The output appears in an Infolog. An endless loop does not freeze the page.
+- **Debugger** with the keys of Visual Studio. A click beside a line sets a breakpoint, F10 and F11 go through the program step by step, and the Variables view shows every value and marks what the last step has changed. After an error it shows what the variables held at that moment.
+- **Projects** with folders, classes, enums, tables, label files, SQL scripts and text files that a program can read and write. Everything saves itself in the browser.
+- **Folders on your computer.** In Chrome and Edge, a project can be a real folder: the page reads and writes its `.xpp` and `.sql` files, so that other editors and Git can use them too. Other browsers can import a folder. All of them can download and upload a project as a .zip file.
+- **Tables** with fields, indexes and methods, `select` with joins, groups and transactions, and a panel that shows the rows. A table can extend another one, and a view reads its rows from other tables. Small practice versions of CustTable, SalesLine and eight more tables are there from the start, with made-up rows.
+- **Simple forms.** A form file shows the rows of one table in a grid, with buttons. Its form class, data source and buttons have the methods that F&O developers know, such as `init`, `active`, `validateWrite` and `clicked`. A form of F&O can do far more and looks different.
+- **T-SQL.** A `.sql` file runs SELECT, INSERT, UPDATE, DELETE, MERGE, CREATE TABLE, procedures and more on the same rows. X++ can send SQL too, with `Connection` and `Statement`.
+- **Working versions.** Each run without an error keeps that version of the file, the last 20 of them. You can open, compare and restore them.
+- **Unit tests.** A class that extends SysTestCase shows for each test method whether it passed.
+- **Files from Visual Studio.** Choose the folder of an F&O model, and its classes, enums and tables become a project here. The page lists what it had to leave out, such as forms and security. A project can go back as the XML files of F&O. Nobody has built such files in F&O yet, so check them there.
+- **Share a program as a link.** The code is packed into the address itself, behind the `#`, which a browser does not send to any server. Whoever opens it gets the files as a new project. Nothing starts by itself.
+- **Works without internet.** After the first visit, the page is on your computer and opens offline. Chrome and Edge can install it like an app, with the button under the files. On an iPhone or iPad, use Share and then Add to Home Screen.
+- **26 exercises that check themselves**, from the first `info` to joins and transactions. Run calls your code with more values, says in plain words what is still wrong, and there are hints and a solution.
+- **32 examples** from easy to hard.
 
 ## What it cannot do
 

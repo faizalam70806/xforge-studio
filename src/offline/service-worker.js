@@ -2,7 +2,8 @@
 // A new version waits until the next visit, so that a page never gets files of two versions.
 
 const { version, html, core, schema, ...more } = /* FILES */ null;
-const PREFIX = 'xforge-';
+// The playground XFORGE++ has the same origin and removes old caches that start with xforge-, so these need another name.
+const PREFIX = 'studio-';
 const CACHE = PREFIX + version;
 const BASE = new URL('./', location.href).pathname;
 

@@ -1,5 +1,5 @@
 {
-  "name": "xforge",
+  "name": "xforge-studio",
   "private": true,
   "version": "0.1.0",
   "description": "Write and run X++ in the browser. A learning tool, not Microsoft's compiler.",

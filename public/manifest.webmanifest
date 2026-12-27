@@ -1,7 +1,7 @@
 {
-  "id": "/xforge/",
-  "name": "XFORGE++",
-  "short_name": "XFORGE++",
+  "id": "/xforge-studio/",
+  "name": "XFORGE Studio",
+  "short_name": "XFORGE Studio",
   "description": "Write X++ and see the result. A learning tool, not affiliated with Microsoft.",
   "start_url": "./",
   "scope": "./",

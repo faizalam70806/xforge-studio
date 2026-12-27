@@ -18,7 +18,7 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
-10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 4 of 6 are done, stage 5 is in work, see "Stage 5, where it stands". "Next" means: the next stage. See "XFORGE Studio".
+10. **In work: XFORGE Studio**, a second page at /xforge-studio/studio/. It has a repository of its own, https://github.com/faizalam70806/xforge-studio, because the user wants it apart from the playground. In the local folder that is the remote `studio`: `git push studio studio:main`. The remote `origin` is the playground (repo xforge), which does not get Studio. The engine is in both, so a repair of it has to go into both. Stages 1 to 4 of 6 are done, stage 5 is in work, see "Stage 5, where it stands". "Next" means: the next stage. See "XFORGE Studio".
 
 ## XFORGE Studio
 
@@ -264,7 +264,7 @@ Proposal: stay without accounts until students ask for it. If it is wanted, take
 
 ## Commands
 
-- `npm run dev`: the page at http://localhost:5173/xforge/, Studio at http://localhost:5173/xforge/studio/
+- `npm run dev`: the page at http://localhost:5173/xforge-studio/, Studio at http://localhost:5173/xforge-studio/studio/
 - `npm test`: all tests, in Node without a build
 - `npm run conformance`: counts and wrong results against the real compiler; add `-- open` for the gaps
 - `npm run compatibility`: runs all tests and writes COMPATIBILITY.md; add `-- check` to only compare, as CI does

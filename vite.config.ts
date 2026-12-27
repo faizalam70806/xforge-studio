@@ -40,7 +40,7 @@ const offline: Plugin = {
 };
 
 export default defineConfig({
-  base: '/xforge/',
+  base: '/xforge-studio/',
   plugins: [contentSecurityPolicy, offline],
   worker: { format: 'es' },
   build: {
