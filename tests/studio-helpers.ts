@@ -1,5 +1,6 @@
 // The objects of the first program in Studio, made with the same steps as in the window.
 
+import assert from 'node:assert/strict';
 import { ObjectFile, type Path } from '../src/studio/object-file.ts';
 
 /** Adds an entry the way the menu does. */
@@ -8,6 +9,34 @@ export function add(file: ObjectFile, path: Path, tag: string, label: string, va
   const own = file.addTo(path, tag, kind);
   for (const [property, value] of Object.entries(values)) file.set(own, property, value);
   return own;
+}
+
+interface Relation {
+  to: string;
+  /** Mine to its. A number or an element stands for a fixed value. */
+  on: Record<string, string>;
+  OnDelete?: string;
+  Validate?: string;
+  name?: string;
+}
+
+/** A table with fields such as { Name: "String Description" } and its relations. */
+export function table(name: string, fields: Record<string, string>, relations: Relation[] = [], code?: string): ObjectFile {
+  const file = ObjectFile.create('AxTable', name);
+  for (const [field, kind] of Object.entries(fields)) {
+    const [label, more] = kind.split(' ');
+    add(file, '', 'Fields', label, { Name: field, ...(more ? { [label === 'Enum' ? 'EnumType' : 'ExtendedDataType']: more } : {}) });
+  }
+  for (const r of relations) {
+    const path = add(file, '', 'Relations', 'Relation', { Name: r.name ?? r.to, RelatedTable: r.to, ...(r.OnDelete ? { OnDelete: r.OnDelete } : {}), ...(r.Validate ? { Validate: r.Validate } : {}) });
+    for (const [mine, its] of Object.entries(r.on)) {
+      if (/^\d|::/.test(its)) add(file, path, 'Constraints', 'Fixed', { Field: mine, [/^\d/.test(its) ? 'Value' : 'ValueStr']: its });
+      else if (/^\d|::/.test(mine)) add(file, path, 'Constraints', 'Related Fixed', { RelatedField: its, [/^\d/.test(mine) ? 'Value' : 'ValueStr']: mine });
+      else add(file, path, 'Constraints', 'Normal', { Field: mine, RelatedField: its });
+    }
+  }
+  if (code) assert.equal(file.setCode(`public class ${name} extends common\n{\n${code}\n}\n`), undefined);
+  return file;
 }
 
 export const TABLE_CODE = `public class CustLoanTable extends common

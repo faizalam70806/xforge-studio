@@ -50,7 +50,7 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 ### Stage 3 is done when
 
 1. **The data is that of the source.** `npm run schema` makes small files from commit c61b84d of microsoft/CDM (March 2022): 6,023 tables, 66,304 fields, 22,460 relations, and a test compares all of them with the source. The page, README and NOTICE name source and licence, and the page says that a real version can differ.
-2. **Search finds tables and fields.** "Which tables have ItemId?" gives 363 tables, a name or a label finds its table, all of it with mouse and keyboard.
+2. **Search finds tables and fields.** "Which tables have ItemId?" gives 389 tables (363 write it ItemId, 19 itemId and 7 ItemID, which is the same name in X++), a name or a label finds its table, all of it with mouse and keyboard.
 3. **Each table has a page** with fields, data types and related tables in both directions. It says that the source does not name the fields of a join. For the tables of the open solution and the practice tables there is the finished X++ select, and a test compiles and runs each one.
 4. **Map and path work.** The table in the middle, at most 12 around it, the rest on request, a click moves on. The path is the shortest one, such as SalesLine to CustGroup, checked against a second way to count.
 5. **It stays light and works offline.** Files load when somebody needs them, the service worker keeps only those that were opened, the playground does not get bigger. All old tests pass, conformance stays at 743 right and 0 wrong, looked at with mouse and keyboard, light and dark, also on a small screen.

@@ -154,7 +154,7 @@ const ruleOf = (word: string): RelationDesign['onDelete'] => DELETE_RULES.find((
 /** Those that do something. */
 const deletePaths = (file: ObjectFile): Path[] => file.list('', 'DeleteActions').filter((p) => ruleOf(file.value(p, 'DeleteAction')));
 
-function relationDesign(file: ObjectFile, path: Path): RelationDesign {
+export function relationDesign(file: ObjectFile, path: Path): RelationDesign {
   return {
     name: file.value(path, 'Name'), table: file.value(path, 'RelatedTable'), validate: file.isYes(path, 'Validate'), onDelete: ruleOf(file.value(path, 'OnDelete')),
     conditions: file.list(path, 'Constraints').map((p) => {

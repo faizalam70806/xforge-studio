@@ -9,34 +9,7 @@ import { practiceData } from '../src/engine/practice/rows.ts';
 import { engineFiles, problemsOf, type Problem, type Source } from '../src/studio/engine-files.ts';
 import { ObjectFile } from '../src/studio/object-file.ts';
 import { runFiles } from './helpers.ts';
-import { add } from './studio-helpers.ts';
-
-interface Relation {
-  to: string;
-  /** Mine to its. A number or an element stands for a fixed value. */
-  on: Record<string, string>;
-  OnDelete?: string;
-  Validate?: string;
-  name?: string;
-}
-
-function table(name: string, fields: Record<string, string>, relations: Relation[] = [], code?: string): ObjectFile {
-  const file = ObjectFile.create('AxTable', name);
-  for (const [field, kind] of Object.entries(fields)) {
-    const [label, more] = kind.split(' ');
-    add(file, '', 'Fields', label, { Name: field, ...(more ? { [label === 'Enum' ? 'EnumType' : 'ExtendedDataType']: more } : {}) });
-  }
-  for (const r of relations) {
-    const path = add(file, '', 'Relations', 'Relation', { Name: r.name ?? r.to, RelatedTable: r.to, ...(r.OnDelete ? { OnDelete: r.OnDelete } : {}), ...(r.Validate ? { Validate: r.Validate } : {}) });
-    for (const [mine, its] of Object.entries(r.on)) {
-      if (/^\d|::/.test(its)) add(file, path, 'Constraints', 'Fixed', { Field: mine, [/^\d/.test(its) ? 'Value' : 'ValueStr']: its });
-      else if (/^\d|::/.test(mine)) add(file, path, 'Constraints', 'Related Fixed', { RelatedField: its, [/^\d/.test(mine) ? 'Value' : 'ValueStr']: mine });
-      else add(file, path, 'Constraints', 'Normal', { Field: mine, RelatedField: its });
-    }
-  }
-  if (code) assert.equal(file.setCode(`public class ${name} extends common\n{\n${code}\n}\n`), undefined);
-  return file;
-}
+import { add, table } from './studio-helpers.ts';
 
 const job = (body: string): ObjectFile => ObjectFile.create('AxClass', 'Demo', { code: `class Demo\n{\n    public static void main(Args _args)\n    {\n${body}\n    }\n}\n` });
 const sources = (files: ObjectFile[]): Source[] => files.map((file) => ({ id: `id of ${file.name}`, name: file.name, file }));
