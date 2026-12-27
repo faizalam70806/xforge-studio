@@ -111,4 +111,25 @@ ${controls.map((c) => controlXml(c, 3)).join('')}		</Controls>
 
 export const newFormExtension = (name: string): string => `<?xml version="1.0" encoding="utf-8"?>\n<AxFormExtension xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns="Microsoft.Dynamics.AX.Metadata.V6">\n\t<Name>${name}</Name>\n${['ControlModifications', 'Controls', 'DataSourceModifications', 'DataSourceReferences', 'DataSources', 'Parts', 'PropertyModifications'].map((tag) => line(1, `<${tag} />`)).join('')}</AxFormExtension>`;
 
+export const newQuery = (name: string): string => `<?xml version="1.0" encoding="utf-8"?>
+<AxQuery xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns=""
+	i:type="AxQuerySimple">
+	<Name>${name}</Name>
+	<SourceCode>
+		<Methods>
+			<Method>
+				<Name>classDeclaration</Name>
+				<Source><![CDATA[
+[Query]
+public class ${name} extends QueryRun
+{
+}
+
+]]></Source>
+			</Method>
+		</Methods>
+	</SourceCode>
+	<DataSources />
+</AxQuery>`;
+
 export const newMenuItem = (name: string): string => `<?xml version="1.0" encoding="utf-8"?>\n<AxMenuItemDisplay xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns="Microsoft.Dynamics.AX.Metadata.V1">\n\t<Name>${name}</Name>\n</AxMenuItemDisplay>`;

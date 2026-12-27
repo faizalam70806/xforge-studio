@@ -52,6 +52,8 @@ function noteOf(file: ObjectFile, path: Path): string {
       return value('RelatedTable') !== value('Name') ? value('RelatedTable') : '';
     case 'DeleteActions':
       return [value('Table') !== value('Name') && value('Table'), value('DeleteAction')].filter(Boolean).join(', ');
+    case 'Ranges':
+      return value('Value');
     case 'DataSources':
       return value('Table') !== value('Name') ? value('Table') : '';
     case 'FormControl':
@@ -108,7 +110,7 @@ export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode
     const [first] = shape.lists;
     return {
       key: path, path, text: titleOf(file, path), note: noteOf(file, path), errors: errorsIn(path),
-      children: !first ? (/^AxForm(MenuFunction)?ButtonControl$/.test(file.typeOf(path)) ? [formEvents(file, path)] : undefined) : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' || l.tag === 'FormControl' ? { ...entry(pathOf(path, l.tag, 0)), help: l.help } : list(path, l.tag, l.title, l.help))).concat(listOf(path) === 'DataSources' ? [formEvents(file, path)] : []),
+      children: !first ? (/^AxForm(MenuFunction)?ButtonControl$/.test(file.typeOf(path)) ? [formEvents(file, path)] : undefined) : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' || l.tag === 'FormControl' ? { ...entry(pathOf(path, l.tag, 0)), help: l.help } : list(path, l.tag, l.title, l.help))).concat(listOf(path) === 'DataSources' && file.kind === 'AxForm' ? [formEvents(file, path)] : []),
     };
   };
   const root = entry('');
@@ -197,6 +199,16 @@ export function choicesOf(solution: Solution | undefined, types: DataTypes, file
     form: () => ({ values: byName(['', ...own(solution, /^class$/i.test(file.value(path, 'ObjectType')) ? 'AxClass' : 'AxForm')]), isOpen: true }),
     menuItem: () => ({ values: byName(['', ...own(solution, 'AxMenuItemDisplay')]), isOpen: true }),
     index: () => ({ values: ['', ...file.list('', 'Indexes').map((p) => file.value(p, 'Name'))] }),
+    queryField: () => ({ values: ['', ...fieldsOf(solution, tableNamed(solution, file.value(parentOf(path), 'Table'))), ...SYSTEM_FIELD_NAMES] }),
+    // A relation of one of the two tables that leads to the other one.
+    queryRelation: () => {
+      const pair = [parentOf(path), parentOf(parentOf(path))].map((p) => file.value(p, 'Table'));
+      const names = pair.flatMap((name, i) => {
+        const table = tableNamed(solution, name);
+        return table?.list('', 'Relations').filter((p) => table.value(p, 'RelatedTable').toLowerCase() === pair[1 - i].toLowerCase()).map((p) => table.value(p, 'Name')) ?? [];
+      });
+      return { values: ['', ...new Set(names)], isOpen: true };
+    },
     relatedField: () => ({ values: ['', ...fieldsOf(solution, related()), ...(related() ? SYSTEM_FIELD_NAMES : [])] }),
     relationToThis: () => ({ values: ['', ...(related()?.list('', 'Relations').filter((p) => related()!.value(p, 'RelatedTable').toLowerCase() === file.name.toLowerCase()).map((p) => related()!.value(p, 'Name')) ?? [])] }),
     relatedIndex: () => ({ values: ['', ...(related()?.list('', 'Indexes').map((p) => related()!.value(p, 'Name')) ?? [])] }),
@@ -220,6 +232,8 @@ export function setProperty(file: ObjectFile, path: Path, tag: string, value: st
     || (tag === 'Table' && listOf(path) === 'DeleteActions' && (name === file.value(path, tag) || /^DeleteAction\d+$/.test(name)));
   file.set(path, tag, value);
   if (follows && value) file.set(path, 'Name', value);
+  // The ranges and relations of a query have the name of what they are about.
+  if (value && ((tag === 'Field' && listOf(path) === 'Ranges') || tag === 'JoinRelationName')) file.set(path, 'Name', value);
   // Overview_CustGroup: the group, then the field.
   if (tag === 'DataField' && value && listOf(path) === 'Controls' && /^Form\w+Control\d+$/.test(name)) {
     const wanted = `${file.value(parentOf(path), 'Name') || 'Design'}_${value}`;

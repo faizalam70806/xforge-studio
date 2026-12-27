@@ -18,7 +18,7 @@ function* paths(file: ObjectFile, path: Path = ''): Generator<Path> {
 }
 
 test('the number of files is what the commit has', { skip }, () => {
-  assert.deepEqual(Object.fromEntries(KINDS.map((kind) => [kind, files.filter((f) => f.path.includes(`/${kind}/`)).length])), { AxEnum: 39, AxEdt: 42, AxTable: 89, AxClass: 169, AxForm: 51, AxMenuItemDisplay: 51, AxTableExtension: 6, AxFormExtension: 8 });
+  assert.deepEqual(Object.fromEntries(KINDS.map((kind) => [kind, files.filter((f) => f.path.includes(`/${kind}/`)).length])), { AxEnum: 39, AxEdt: 42, AxTable: 89, AxClass: 169, AxForm: 51, AxMenuItemDisplay: 51, AxTableExtension: 6, AxFormExtension: 8, AxQuery: 7 });
 });
 
 test('every table, data type, enum and class is the same after reading and writing, byte for byte', { skip }, () => {
@@ -112,7 +112,7 @@ test('an object that is made again from nothing is the same file as that of Visu
   const counts: Partial<Record<keyof typeof REASONS, number>> = {};
   let same = 0;
   // Forms and extensions have too much that Studio only keeps.
-  for (const { path, bytes } of files.filter((f) => !/\/Ax(Form|MenuItemDisplay|TableExtension|FormExtension)\//.test(f.path))) {
+  for (const { path, bytes } of files.filter((f) => !/\/Ax(Form|MenuItemDisplay|TableExtension|FormExtension|Query)\//.test(f.path))) {
     const from = read(bytes);
     const made = rebuild(from).xml;
     if (made === from.xml) {

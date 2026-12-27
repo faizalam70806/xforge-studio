@@ -4,13 +4,13 @@
 import { cleanCode, indented, joinCode, splitCode } from '../store/fo-files.ts';
 import { isClassName, renameClass } from '../store/workspace.ts';
 import { cdata } from '../store/xml.ts';
-import { newForm, newFormExtension, newMenuItem, type FormSource, type Pattern } from './form-patterns.ts';
+import { newForm, newFormExtension, newMenuItem, newQuery, type FormSource, type Pattern } from './form-patterns.ts';
 import { joinForm, splitForm, type Method, type Part } from './form-code.ts';
 import { SHAPES, type List, type New, type Property, type Shape } from './shapes.ts';
 import { find, insert, makeNode, nodesOf, readTree, remove, setRaw, setText, textOf, typeOf, writeNode, writeTree, type Node, type Tree } from './xml-tree.ts';
 
-export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay' | 'AxTableExtension' | 'AxFormExtension';
-export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay', 'AxTableExtension', 'AxFormExtension'];
+export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay' | 'AxTableExtension' | 'AxFormExtension' | 'AxQuery';
+export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay', 'AxTableExtension', 'AxFormExtension', 'AxQuery'];
 
 /** Where a node is: the list and the number in it, from the object to the inside. The object itself has an empty path. */
 export type Path = string;
@@ -61,6 +61,7 @@ export class ObjectFile {
     if (kind === 'AxForm') return ObjectFile.read(newForm(name, options.type as Pattern, options.source))!;
     if (kind === 'AxMenuItemDisplay') return ObjectFile.read(newMenuItem(name))!;
     if (kind === 'AxFormExtension') return ObjectFile.read(newFormExtension(name))!;
+    if (kind === 'AxQuery') return ObjectFile.read(newQuery(name))!;
     const first = options.type ? ` xmlns=""\n\ti:type="${options.type}"` : '';
     const file = new ObjectFile(readTree(`<?xml version="1.0" encoding="utf-8"?>\n<${kind} xmlns:i="http://www.w3.org/2001/XMLSchema-instance"${first}>\n\t<Name>${name}</Name>\n</${kind}>`)!);
     const { root } = file.tree;
@@ -274,7 +275,7 @@ export class ObjectFile {
     const source = item === 'AxFormControl' ? this.value('Design/0', 'DataSource') || this.sourceNames[0] : undefined;
     if (source && shape.properties.some((p) => p.tag === 'DataSource') && kind.type !== 'AxFormActionPaneControl') this.set(own, 'DataSource', source);
     for (const [property, value] of Object.entries(kind.start ?? {})) this.set(own, property, value);
-    for (const inner of shape.lists) this.add(node, makeNode(this.tree, inner.tag, depth + 3), depth + 2);
+    for (const inner of [...shape.lists.map((l) => l.tag), ...(shape.empty ?? [])]) this.add(node, makeNode(this.tree, inner, depth + 3), depth + 2);
     return own;
   }
 

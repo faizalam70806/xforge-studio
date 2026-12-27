@@ -5,8 +5,10 @@ import { readLabels, writeLabels } from '../engine/labels.ts';
 import { type Diagnostic, type SourceFile } from '../engine/source.ts';
 import { DELETE_RULES, splitTableFile, TABLE_KINDS, VALID_FROM, VALID_TO, writeTableFile, type DeleteDesign, type FieldDesign, type RelationDesign } from '../engine/tables.ts';
 import { EXTENDED, typeName, type ExtendedType } from '../engine/types.ts';
+import { queryClass } from '../engine/classes.ts';
 import { writeFormFile } from '../engine/forms.ts';
 import { withExtensions } from './extensions.ts';
+import { queryCode } from './query-code.ts';
 import { formParts, menuItemProblem } from './form-design.ts';
 import { ObjectFile, parentOf, type Path } from './object-file.ts';
 
@@ -126,6 +128,12 @@ export function engineFiles(given: Source[], labels: { id: string; name: string;
         types.problems.push(...problems);
         return [{ id, name, kind: 'form', text: writeFormFile(code, design) }];
       }
+      case 'AxQuery': {
+        const { text, problems } = queryCode(id, file);
+        types.problems.push(...problems);
+        // Without its class, the code that uses the query does not start.
+        return problems.length ? [] : [{ id, name: queryClass(name), kind: 'class', text }];
+      }
       case 'AxMenuItemDisplay': {
         const problem = menuItemProblem(sources, file);
         if (problem) types.problems.push({ id, path: '', ...problem });
@@ -243,6 +251,7 @@ export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], given
     const file = sources.find((s) => s.id === id)?.file;
     const text = files.find((f) => f.id === id)?.text ?? '';
     if (file?.kind === 'AxEnum') return { id, message, path: line > 1 ? `EnumValues/${line - 2}` : '' };
+    if (file?.kind === 'AxQuery') return { id, message, path: queryCode(id, file).places[line - 1] ?? '' };
     if (file?.kind !== 'AxTable' && file?.kind !== 'AxForm') return { id, message, line, col, diagnostic: d };
     const { at } = splitTableFile(text);
     if (d.start < at - 1) return { id, message, line, col, diagnostic: d };

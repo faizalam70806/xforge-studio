@@ -4,7 +4,7 @@ import { BUILTINS, builtinIndex, memberIndex, SYSTEM_CLASSES, SYSTEM_OBJECTS, ty
 import type { Attribute, BinaryOp, CatchBlock, ClassDecl, Expr, FileAst, MethodDecl, Stmt, TypeRef, Variable } from './ast.ts';
 import {
   derivesFrom, EXTENDABLE, findAttribute, findField, findMethod, initializers, layout, nextMethod, originalMethod, systemMember, systemParent, tableIndexes, type ClassSymbol,
-  type FieldSymbol, type Found, ancestors, formPart
+  type FieldSymbol, type Found, ancestors, formPart, nameArgument, queryClass
 } from './classes.ts';
 import { ClrChecker } from './clr/check.ts';
 import { isNamespace } from './clr/types.ts';
@@ -1801,6 +1801,7 @@ export class FileChecker {
         return first?.k === 'name' ? (this.unknown(`extended data type ${first.name}`, first.start, first.end), { ...e, type: ERROR }) : wrong('the name of an extended data type');
       }
       case 'querystr':
+        if (first?.k === 'name' && this.queryOf(first.name)) return (this.use(this.queryOf(first.name)!), text(first.name));
         return this.refuse('queryStr, because the playground has no query files', e);
       case 'classstr':
       case 'classnum': {
@@ -2079,7 +2080,19 @@ export class FileChecker {
     return args ? { k: 'invoke', method: found.method, args, type: found.method.info!.returns, start: e.start, end: e.end } : e;
   }
 
+  private queryOf(name: string): ClassSymbol | undefined {
+    return this.symbols.classes.get(queryClass(name).toLowerCase());
+  }
+
   private new(e: Extract<Expr, { k: 'new' }>): Expr {
+    // new Query(queryStr(X)) and new QueryRun(queryStr(X)): the code of the query builds it.
+    const query = /^query(run)?$/i.test(e.cls) && !e.ref && e.args.length === 1 ? nameArgument(e.args[0]) : undefined;
+    const made = query?.by === 'querystr' ? this.queryOf(query.name) : undefined;
+    if (made) {
+      const make: Expr = { k: 'staticCall', cls: made.name, name: 'make', nameStart: e.start, nameEnd: e.end, args: [], start: e.start, end: e.end };
+      if (e.cls.toLowerCase() === 'query') return this.value(make);
+      e.args = [make];
+    }
     const cls = e.ref ? undefined : this.classOf(e.cls);
     // new FormRun(args) makes the form that args names, as classFactory.formRunClass(args) does.
     if (cls?.name === 'FormRun' && isSystemFile(cls.file) && !isSystemFile(this.unit.id)) {

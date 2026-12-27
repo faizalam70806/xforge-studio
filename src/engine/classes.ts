@@ -219,6 +219,9 @@ export function nameArgument(e: Expr | undefined, position = 0): { by: string; n
   return e?.k === 'call' && arg?.k === 'name' ? { by: e.name.toLowerCase(), name: arg.name } : undefined;
 }
 
+/** The class that builds a query of Studio. */
+export const queryClass = (name: string): string => `PlaygroundQueryOf${name}`;
+
 /** formStr(F), formDataSourceStr(F, Source) or formControlStr(F, Button). key: the class that has the code of that part. */
 export function formPart(e: Expr | undefined): { by: string; form: string; part: string; key: string } | undefined {
   const form = nameArgument(e);

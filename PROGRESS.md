@@ -18,7 +18,7 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
-10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 4 of 6 are done, the next one is stage 5. "Next" means: the next stage. See "XFORGE Studio".
+10. **In work: XFORGE Studio**, a second page at /xforge/studio/, on the branch `studio`. Stages 1 to 4 of 6 are done, stage 5 is in work, see "Stage 5, where it stands". "Next" means: the next stage. See "XFORGE Studio".
 
 ## XFORGE Studio
 
@@ -54,6 +54,13 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 3. **Data entities.** An AxDataEntityView opens as a design tree, and select reads from it. What writing would need is "Not supported yet" where it has no source.
 4. **Security.** Roles, duties and privileges with their entry points. Build finds names that do not exist, and the page shows which menu items a role can open, and over which duty and privilege.
 5. The real files of these kinds in XppTools (7 queries, 10 data entities, 48 privileges, 3 duties, 6 roles) stay the same, byte for byte. All earlier tests pass, conformance stays at 743 right and 0 wrong, and the playground does not load more.
+
+### Stage 5, where it stands
+
+- **Done and tested**: queries. `query-shapes.ts` has the nodes, `query-code.ts` turns a query into an X++ class that builds it (`PlaygroundQueryOf…`), and the checker of the engine leads `new Query(queryStr(X))` and `new QueryRun(queryStr(X))` there. A joined data source follows a relation of the tables (JoinRelationName).
+- "Not supported yet" in a query: Order By, Group By and Having (XppTools has no example of their format), a choice of fields, methods, and a name of a query that is only known at run time.
+- **Next**: security. Shapes for AxSecurityPrivilege (EntryPoints with AxSecurityEntryPointReference: Name, Grant, ObjectName, ObjectType, Forms), AxSecurityDuty and AxSecurityRole (lists of references by Name), checks of the names in Build, and what a role can open. Then data entities (ViewMetadata has a query, Fields are AxDataEntityViewMappedField with DataField and DataSource). Views last: their format needs a source.
+- Not looked at in a browser yet: queries and form extensions.
 
 ### Stage 4 is done when
 

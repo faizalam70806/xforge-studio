@@ -2,9 +2,10 @@
 // The names and the order come from real object files (tests/studio-roundtrip.test.ts reads all of them).
 
 import { FORM_SHAPES } from './form-shapes.ts';
+import { QUERY_SHAPES } from './query-shapes.ts';
 
 /** How somebody gives a value. The kinds with a name offer what the solution has. */
-export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | 'relationToThis' | 'dataSource' | 'dataField' | 'parentControl' | 'control' | 'form' | 'menuItem' | string[];
+export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | 'relationToThis' | 'dataSource' | 'dataField' | 'parentControl' | 'control' | 'queryField' | 'queryRelation' | 'form' | 'menuItem' | string[];
 
 export interface Property {
   tag: string;
@@ -48,6 +49,8 @@ export interface Shape {
   lists: List[];
   /** The entries of the only list stand directly below it. */
   isDirect?: true;
+  /** Lists that a new entry has too, although Studio only keeps them. */
+  empty?: string[];
   /** What is inside belongs to no namespace, but the element itself does. */
   isApart?: true;
   /** All elements that can be inside, in the order of the file. */
@@ -304,6 +307,7 @@ export const SHAPES: Record<string, Shape> = {
   AxTableRelation: RELATION, AxTableRelationConstraint: CONSTRAINT, AxTableDeleteAction: DELETE_ACTION, AxEdt: EDT, AxEdtTableReference: TABLE_REFERENCE, AxEdtArrayElement: ARRAY_ELEMENT,
   AxEnum: ENUM, AxEnumValue: ENUM_VALUE, AxClass: CLASS, Method: METHOD,
   ...FORM_SHAPES,
+  ...QUERY_SHAPES,
 };
 
 /** ExtendedDataType is Extended Data Type in the window. */

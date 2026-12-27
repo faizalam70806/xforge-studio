@@ -914,7 +914,7 @@ export class Studio {
           type: 'button', role: 'tab', 'aria-selected': String(isActive), tabindex: isActive ? 0 : -1,
           onclick: () => this.showTab(tab),
           onkeydown: (e: KeyboardEvent) => this.tabKey(e, tab),
-        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' || file?.kind === 'AxTableExtension' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : file?.kind === 'AxForm' || file?.kind === 'AxFormExtension' ? 'form' : file?.kind === 'AxMenuItemDisplay' ? 'link' : 'type'), name),
+        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' || file?.kind === 'AxTableExtension' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : file?.kind === 'AxForm' || file?.kind === 'AxFormExtension' ? 'form' : file?.kind === 'AxMenuItemDisplay' ? 'link' : file?.kind === 'AxQuery' ? 'view' : 'type'), name),
         iconButton('close', `Close ${name}`, () => this.closeTab(tab)),
       );
     }));
