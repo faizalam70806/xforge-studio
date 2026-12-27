@@ -8,6 +8,7 @@ import { EXTENDED, typeName, type ExtendedType } from '../engine/types.ts';
 import { queryClass } from '../engine/classes.ts';
 import { writeFormFile } from '../engine/forms.ts';
 import { withExtensions } from './extensions.ts';
+import { securityProblems } from './security.ts';
 import { queryCode } from './query-code.ts';
 import { formParts, menuItemProblem } from './form-design.ts';
 import { ObjectFile, parentOf, type Path } from './object-file.ts';
@@ -134,6 +135,11 @@ export function engineFiles(given: Source[], labels: { id: string; name: string;
         // Without its class, the code that uses the query does not start.
         return problems.length ? [] : [{ id, name: queryClass(name), kind: 'class', text }];
       }
+      case 'AxSecurityRole':
+      case 'AxSecurityDuty':
+      case 'AxSecurityPrivilege':
+        types.problems.push(...securityProblems(source, sources));
+        return [];
       case 'AxMenuItemDisplay': {
         const problem = menuItemProblem(sources, file);
         if (problem) types.problems.push({ id, path: '', ...problem });

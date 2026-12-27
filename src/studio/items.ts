@@ -46,6 +46,9 @@ export const ITEMS: Item[] = [
   { label: 'Form: Details Master', icon: 'form', kind: 'AxForm', type: 'DetailsMaster', name: 'Form', help: 'A window with a grid and FastTabs, for a table with many fields.' },
   { label: 'Display Menu Item', icon: 'link', kind: 'AxMenuItemDisplay', name: 'DisplayMenuItem', help: 'Opens a form, from a menu or a button.' },
   { label: 'Query', icon: 'view', kind: 'AxQuery', name: 'Query', help: 'Tables, joins and ranges that code can run by name.' },
+  { label: 'Security Role', icon: 'key', kind: 'AxSecurityRole', name: 'Role', help: 'Who somebody is at work, with the duties that belong to it.' },
+  { label: 'Security Duty', icon: 'key', kind: 'AxSecurityDuty', name: 'Duty', help: 'Something that has to be done, with the privileges for it.' },
+  { label: 'Security Privilege', icon: 'key', kind: 'AxSecurityPrivilege', name: 'Privilege', help: 'One step, with the menu items that it opens.' },
   { label: 'Base Enum', icon: 'enum', kind: 'AxEnum', name: 'BaseEnum', help: 'A short list of names, such as Open and Returned.' },
   ...EDT_KINDS.map(({ label, type }): Item => ({ label: `EDT ${label}`, icon: 'type', kind: 'AxEdt', type, name: `Edt${label}`, help: HELP[type] })),
 ];

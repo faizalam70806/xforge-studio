@@ -9,8 +9,8 @@ import { joinForm, splitForm, type Method, type Part } from './form-code.ts';
 import { SHAPES, type List, type New, type Property, type Shape } from './shapes.ts';
 import { find, insert, makeNode, nodesOf, readTree, remove, setRaw, setText, textOf, typeOf, writeNode, writeTree, type Node, type Tree } from './xml-tree.ts';
 
-export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay' | 'AxTableExtension' | 'AxFormExtension' | 'AxQuery';
-export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay', 'AxTableExtension', 'AxFormExtension', 'AxQuery'];
+export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay' | 'AxTableExtension' | 'AxFormExtension' | 'AxQuery' | 'AxSecurityRole' | 'AxSecurityDuty' | 'AxSecurityPrivilege';
+export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay', 'AxTableExtension', 'AxFormExtension', 'AxQuery', 'AxSecurityRole', 'AxSecurityDuty', 'AxSecurityPrivilege'];
 
 /** Where a node is: the list and the number in it, from the object to the inside. The object itself has an empty path. */
 export type Path = string;
@@ -22,7 +22,7 @@ export const listOf = (path: Path): string => path.split('/').at(-2) ?? '';
 /** How far inside a node is. The design of a form is one element, no list. */
 const depthOf = (path: Path): number => (path ? path.split('/').length - path.split('/').filter((p) => SINGLE.has(p)).length : 0);
 /** These are one element each, no lists. The others have a number, so these have the number 0. */
-const SINGLE = new Set(['Design', 'FormControl']);
+export const SINGLE = new Set(['Design', 'FormControl', 'Grant']);
 const DECLARATION = 'classDeclaration';
 
 /** Something that somebody has to put right first. The message is for the person at the keyboard. */
@@ -75,7 +75,7 @@ export class ObjectFile {
     if (kind === 'AxTable') setText(insertInto(file.tree, file.add(root, makeNode(file.tree, 'SubscriberAccessLevel', 1), 0), 'Read', 1), 'Allow');
     const { lists, order } = file.shape(root)!;
     // An extension has all its lists, also those that Studio only keeps.
-    for (const tag of kind === 'AxTableExtension' ? order.slice(1) : lists.map((l) => l.tag)) file.add(root, makeNode(file.tree, tag, 1), 0);
+    for (const tag of kind === 'AxTableExtension' ? order.slice(1) : kind.startsWith('AxSecurity') ? order.filter((o) => !['Name', 'Description', 'Label'].includes(o)) : lists.map((l) => l.tag)) file.add(root, makeNode(file.tree, tag, 1), 0);
     if (kind === 'AxEdt') file.add(root, makeNode(file.tree, 'Relations', 1), 0);
     if (kind === 'AxTable') for (const group of STANDARD_GROUPS) {
       const path = file.addTo('', 'FieldGroups', { label: '', name: '' }, group);
@@ -322,6 +322,7 @@ export class ObjectFile {
     const node = this.node(path);
     if (!node || !path) return;
     if (listOf(path) === 'Design') throw new DesignProblem('Every form has a design. Delete the controls inside of it.');
+    if (listOf(path) === 'Grant') throw new DesignProblem('Every entry point has a grant. Change what it allows.');
     // Without its control, the element around it says nothing.
     if (listOf(path) === 'FormControl') return this.removeAt(parentOf(path));
     const parent = this.node(parentOf(path));

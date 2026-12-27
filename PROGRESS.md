@@ -59,8 +59,9 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 
 - **Done and tested**: queries. `query-shapes.ts` has the nodes, `query-code.ts` turns a query into an X++ class that builds it (`PlaygroundQueryOf…`), and the checker of the engine leads `new Query(queryStr(X))` and `new QueryRun(queryStr(X))` there. A joined data source follows a relation of the tables (JoinRelationName).
 - "Not supported yet" in a query: Order By, Group By and Having (XppTools has no example of their format), a choice of fields, methods, and a name of a query that is only known at run time.
-- **Next**: security. Shapes for AxSecurityPrivilege (EntryPoints with AxSecurityEntryPointReference: Name, Grant, ObjectName, ObjectType, Forms), AxSecurityDuty and AxSecurityRole (lists of references by Name), checks of the names in Build, and what a role can open. Then data entities (ViewMetadata has a query, Fields are AxDataEntityViewMappedField with DataField and DataSource). Views last: their format needs a source.
-- Not looked at in a browser yet: queries and form extensions.
+- **Done and tested**: security. `security.ts` has the nodes of roles, duties and privileges, the checks of their names in Build, and `accessOf`: the node Opens shows which menu items a role opens, with which rights and over which duty and privilege. Only display menu items are checked. Starting a form as a role is not there: every form opens for everybody.
+- **Next**: data entities (ViewMetadata has a query, Fields are AxDataEntityViewMappedField with DataField and DataSource). Views last: their format needs a source.
+- Not looked at in a browser yet: queries, security and form extensions.
 
 ### Stage 4 is done when
 

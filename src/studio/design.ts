@@ -2,9 +2,10 @@
 
 import { EVENTS, FORM_EVENTS } from '../engine/system/handlers.ts';
 import { targetOf } from './extensions.ts';
+import { RIGHTS, type Access } from './security.ts';
 import { controlName } from './form-shapes.ts';
 import { codeType, type DataTypes, type Problem } from './engine-files.ts';
-import { listOf, parentOf, pathOf, type ObjectFile, type Path } from './object-file.ts';
+import { listOf, parentOf, pathOf, type ObjectFile, type Path, SINGLE } from './object-file.ts';
 import { spaced, type Input, type Property } from './shapes.ts';
 import { EDTS, enumElements, ENUMS, practiceTable, SYSTEM_FIELD_NAMES, TABLES } from './system-objects.ts';
 import type { Solution } from './solution.ts';
@@ -52,6 +53,8 @@ function noteOf(file: ObjectFile, path: Path): string {
       return value('RelatedTable') !== value('Name') ? value('RelatedTable') : '';
     case 'DeleteActions':
       return [value('Table') !== value('Name') && value('Table'), value('DeleteAction')].filter(Boolean).join(', ');
+    case 'Grant':
+      return RIGHTS.filter((r) => value(r) === 'Allow').join(', ') || 'nothing';
     case 'Ranges':
       return value('Value');
     case 'DataSources':
@@ -76,7 +79,7 @@ export function titleOf(file: ObjectFile, path: Path): string {
     const other = value('RelatedField') ? `${file.value(parentOf(path), 'RelatedTable') || '?'}.${value('RelatedField')}` : value('ValueStr') || value('Value');
     return own || other ? `${own || '?'} == ${other || '?'}` : 'New condition';
   }
-  if (listOf(path) === 'Design') return 'Design';
+  if (listOf(path) === 'Design' || listOf(path) === 'Grant') return listOf(path);
   if (file.kind === 'AxFormExtension' && listOf(path) === 'Controls' && !parentOf(path)) return `In ${value('Parent') || 'the design'}`;
   if (listOf(path) === 'TableReferences') return value('Table') || value('RelatedField') ? `${value('Table') || '?'}.${value('RelatedField') || '?'}` : 'New table reference';
   const { title, what } = file.shapeOf(path)!;
@@ -99,7 +102,7 @@ function formEvents(file: ObjectFile, path: Path): DesignNode {
 }
 
 /** The design of an object as a tree. */
-export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode {
+export function designOf(file: ObjectFile, problems: Problem[] = [], access?: Access[]): DesignNode {
   const errorsIn = (path: Path): number => problems.filter((p) => p.path !== undefined && (p.path === path || path === '' || p.path.startsWith(`${path}/`))).length;
   const list = (path: Path, tag: string, title: string, help: string): DesignNode => {
     const children = file.list(path, tag).map(entry);
@@ -110,7 +113,7 @@ export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode
     const [first] = shape.lists;
     return {
       key: path, path, text: titleOf(file, path), note: noteOf(file, path), errors: errorsIn(path),
-      children: !first ? (/^AxForm(MenuFunction)?ButtonControl$/.test(file.typeOf(path)) ? [formEvents(file, path)] : undefined) : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' || l.tag === 'FormControl' ? { ...entry(pathOf(path, l.tag, 0)), help: l.help } : list(path, l.tag, l.title, l.help))).concat(listOf(path) === 'DataSources' && file.kind === 'AxForm' ? [formEvents(file, path)] : []),
+      children: !first ? (/^AxForm(MenuFunction)?ButtonControl$/.test(file.typeOf(path)) ? [formEvents(file, path)] : undefined) : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (SINGLE.has(l.tag) ? { ...entry(pathOf(path, l.tag, 0)), help: l.help } : list(path, l.tag, l.title, l.help))).concat(listOf(path) === 'DataSources' && file.kind === 'AxForm' ? [formEvents(file, path)] : []),
     };
   };
   const root = entry('');
@@ -119,6 +122,10 @@ export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode
     const methods = file.methodNames.map((name, i): DesignNode => ({ key: pathOf('', 'Methods', i), text: name, path: pathOf('', 'Methods', i), method: name, errors: 0 })).filter((m) => file.kind !== 'AxForm' || m.text !== 'classDeclaration');
     root.children = [...(root.children ?? []), { key: '#Methods', text: 'Methods', help: 'The methods of the object. Their code is in the code editor.', list: { path: '', tag: 'Methods' }, errors: 0, children: methods }];
   }
+  if (access) root.children!.push({
+    key: '#Access', text: 'Opens', help: 'What somebody can open with it, and over which duty and privilege. Nothing in the file, only a view.', errors: 0,
+    children: access.map(({ menuItem, rights, way }, i): DesignNode => ({ key: `#Access/${i}`, text: menuItem, note: `${rights.join(', ') || 'nothing'}, over ${way.join(' and ')}`, errors: 0 })),
+  });
   if (file.kind === 'AxForm') root.children!.push(formEvents(file, ''));
   if (file.kind === 'AxTable') {
     const events = TABLE_EVENTS.map(({ name, help }): DesignNode => ({
@@ -197,6 +204,8 @@ export function choicesOf(solution: Solution | undefined, types: DataTypes, file
       return { values: ['', ...fieldsOf(solution, source === undefined ? undefined : tableNamed(solution, file.value(source, 'Table'))), ...(source ? SYSTEM_FIELD_NAMES : [])] };
     },
     form: () => ({ values: byName(['', ...own(solution, /^class$/i.test(file.value(path, 'ObjectType')) ? 'AxClass' : 'AxForm')]), isOpen: true }),
+    duty: () => ({ values: byName(['', ...own(solution, 'AxSecurityDuty')]), isOpen: true }),
+    privilege: () => ({ values: byName(['', ...own(solution, 'AxSecurityPrivilege')]), isOpen: true }),
     menuItem: () => ({ values: byName(['', ...own(solution, 'AxMenuItemDisplay')]), isOpen: true }),
     index: () => ({ values: ['', ...file.list('', 'Indexes').map((p) => file.value(p, 'Name'))] }),
     queryField: () => ({ values: ['', ...fieldsOf(solution, tableNamed(solution, file.value(parentOf(path), 'Table'))), ...SYSTEM_FIELD_NAMES] }),
@@ -233,7 +242,7 @@ export function setProperty(file: ObjectFile, path: Path, tag: string, value: st
   file.set(path, tag, value);
   if (follows && value) file.set(path, 'Name', value);
   // The ranges and relations of a query have the name of what they are about.
-  if (value && ((tag === 'Field' && listOf(path) === 'Ranges') || tag === 'JoinRelationName')) file.set(path, 'Name', value);
+  if (value && ((tag === 'Field' && listOf(path) === 'Ranges') || tag === 'JoinRelationName' || (tag === 'ObjectName' && listOf(path) === 'EntryPoints'))) file.set(path, 'Name', value);
   // Overview_CustGroup: the group, then the field.
   if (tag === 'DataField' && value && listOf(path) === 'Controls' && /^Form\w+Control\d+$/.test(name)) {
     const wanted = `${file.value(parentOf(path), 'Name') || 'Design'}_${value}`;

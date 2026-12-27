@@ -5,6 +5,7 @@ import type { MenuEntry } from '../../ui/overlay.ts';
 import type { Problem } from '../engine-files.ts';
 import { around, designOf, type DesignNode } from '../design.ts';
 import { DesignProblem, listOf, parentOf, type ObjectFile, type Path } from '../object-file.ts';
+import type { Access } from '../security.ts';
 import type { New } from '../shapes.ts';
 import { Tree, type TreeNode } from './tree.ts';
 
@@ -12,6 +13,8 @@ export interface DesignerHost {
   file(): ObjectFile | undefined;
   isReadOnly: boolean;
   problems(): Problem[];
+  /** For a role, a duty or a privilege: what it opens. */
+  access(): Access[] | undefined;
   /** Changes the object. Nothing comes back when that did not work, and somebody has read why. */
   edit<T>(change: (file: ObjectFile) => T): T | undefined;
   /** Throws a DesignProblem when the name does not work. */
@@ -30,7 +33,7 @@ export interface DesignerHost {
 
 /** The icon of an entry says to which list it belongs. */
 const ICONS: Record<string, IconName> = {
-  AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', AxTableExtension: 'table', AxFormExtension: 'form', AxQuery: 'view', Ranges: 'element', FormControl: 'element', DataSources: 'table', Design: 'form', Controls: 'element', Fields: 'field', FieldGroups: 'group', Indexes: 'key', Relations: 'relation', Constraints: 'link', EnumValues: 'element', Methods: 'method', TableReferences: 'relation', Events: 'event',
+  AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', AxTableExtension: 'table', AxFormExtension: 'form', AxQuery: 'view', AxSecurityRole: 'key', AxSecurityDuty: 'key', AxSecurityPrivilege: 'key', EntryPoints: 'link', Duties: 'key', Privileges: 'key', Grant: 'check', Ranges: 'element', FormControl: 'element', DataSources: 'table', Design: 'form', Controls: 'element', Fields: 'field', FieldGroups: 'group', Indexes: 'key', Relations: 'relation', Constraints: 'link', EnumValues: 'element', Methods: 'method', TableReferences: 'relation', Events: 'event',
 };
 /** These lists have an order that counts, so their entries can move. */
 const SORTED = new Set(['EnumValues', 'Fields']);
@@ -87,7 +90,7 @@ export class Designer {
         children: isEmptyList || !children ? undefined : () => children,
       };
     };
-    return [convert(designOf(file, this.host.problems()))];
+    return [convert(designOf(file, this.host.problems(), this.host.access()))];
   }
 
   /** The path of the chosen entry, or its list. */

@@ -3,9 +3,10 @@
 
 import { FORM_SHAPES } from './form-shapes.ts';
 import { QUERY_SHAPES } from './query-shapes.ts';
+import { SECURITY_SHAPES } from './security.ts';
 
 /** How somebody gives a value. The kinds with a name offer what the solution has. */
-export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | 'relationToThis' | 'dataSource' | 'dataField' | 'parentControl' | 'control' | 'queryField' | 'queryRelation' | 'form' | 'menuItem' | string[];
+export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | 'relationToThis' | 'dataSource' | 'dataField' | 'parentControl' | 'control' | 'queryField' | 'queryRelation' | 'duty' | 'privilege' | 'form' | 'menuItem' | string[];
 
 export interface Property {
   tag: string;
@@ -308,6 +309,7 @@ export const SHAPES: Record<string, Shape> = {
   AxEnum: ENUM, AxEnumValue: ENUM_VALUE, AxClass: CLASS, Method: METHOD,
   ...FORM_SHAPES,
   ...QUERY_SHAPES,
+  ...SECURITY_SHAPES,
 };
 
 /** ExtendedDataType is Extended Data Type in the window. */

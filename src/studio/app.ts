@@ -30,6 +30,7 @@ import { setProperty, titleOf } from './design.ts';
 import { DataTypes, engineFiles, problemsOf, tableFields, type EngineFiles, type Problem, type Source } from './engine-files.ts';
 import { ITEMS } from './items.ts';
 import { knownTables, selectClass } from './joins.ts';
+import { accessOf } from './security.ts';
 import type { FormSource, Pattern } from './form-patterns.ts';
 import { DesignProblem, ObjectFile, type Path } from './object-file.ts';
 import { SCHEMA, SchemaFiles } from './schema.ts';
@@ -865,6 +866,7 @@ export class Studio {
       edit: (change) => this.attempt(() => this.solution!.edit(id, change)),
       rename: (path, name) => (path === '' ? this.solution!.rename(id, name) : this.solution!.edit(id, (f) => f.set(path, 'Name', name))),
       viewCode: (method) => this.openMethod(id, method),
+      access: () => (/^AxSecurity/.test(this.fileOf(id)?.kind ?? '') ? accessOf(this.sources.find((s) => s.id === id)!, this.sources) : undefined),
       newMethod: () => this.newMethod(id),
       copy: (code) => void navigator.clipboard.writeText(code).then(() => showToast('Copied. Paste the method into a class.'), () => showToast('The browser did not allow it.')),
       properties: (tag) => this.focusProperties(tag),
@@ -914,7 +916,7 @@ export class Studio {
           type: 'button', role: 'tab', 'aria-selected': String(isActive), tabindex: isActive ? 0 : -1,
           onclick: () => this.showTab(tab),
           onkeydown: (e: KeyboardEvent) => this.tabKey(e, tab),
-        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' || file?.kind === 'AxTableExtension' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : file?.kind === 'AxForm' || file?.kind === 'AxFormExtension' ? 'form' : file?.kind === 'AxMenuItemDisplay' ? 'link' : file?.kind === 'AxQuery' ? 'view' : 'type'), name),
+        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' || file?.kind === 'AxTableExtension' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : file?.kind === 'AxForm' || file?.kind === 'AxFormExtension' ? 'form' : file?.kind === 'AxMenuItemDisplay' ? 'link' : file?.kind === 'AxQuery' ? 'view' : file?.kind.startsWith('AxSecurity') ? 'key' : 'type'), name),
         iconButton('close', `Close ${name}`, () => this.closeTab(tab)),
       );
     }));

@@ -1,5 +1,6 @@
 // A solution: its projects and their objects. It keeps what somebody has changed, so that Undo can bring it back.
 
+import { APART } from './security.ts';
 import { practiceNames } from './system-objects.ts';
 import type { Source } from './engine-files.ts';
 import { DesignProblem, ObjectFile, type ObjectKind } from './object-file.ts';
@@ -125,16 +126,16 @@ export class Solution {
   }
 
   find(name: string): StoredObject | undefined {
-    // The code has no word for a menu item alone, so one can have the name of its form.
-    return [...this.objects.values()].find((o) => o.kind !== 'File' && o.kind !== 'AxMenuItemDisplay' && o.name.toLowerCase() === name.toLowerCase());
+    // The code has no word for a menu item or a role alone, so one can have the name of a form.
+    return [...this.objects.values()].find((o) => o.kind !== 'File' && !APART.has(o.kind) && o.name.toLowerCase() === name.toLowerCase());
   }
 
   /** Code calls all objects by their names, so each name can be there only once. */
   demandFree(name: string, kind: ObjectKind | 'File', except?: string): void {
-    const isMenuItem = kind === 'AxMenuItemDisplay';
-    const same = isMenuItem ? [...this.objects.values()].find((o) => o.kind === kind && o.name.toLowerCase() === name.toLowerCase()) : this.find(name);
+    const isApart = APART.has(kind);
+    const same = isApart ? [...this.objects.values()].find((o) => o.kind === kind && o.name.toLowerCase() === name.toLowerCase()) : this.find(name);
     if (same && same.id !== except) throw new DesignProblem(`The solution has an object with the name ${same.name} already.`);
-    if (!isMenuItem && practiceNames.has(name.toLowerCase())) throw new DesignProblem(`${name} comes with XFORGE. Choose another name.`);
+    if (!isApart && practiceNames.has(name.toLowerCase())) throw new DesignProblem(`${name} comes with XFORGE. Choose another name.`);
   }
 
   // ---- changing
