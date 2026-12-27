@@ -4,7 +4,21 @@ import { readFileSync } from 'node:fs';
 /** Fonts for other alphabets come when a text needs them. */
 const RARE = /-(latin-ext|cyrillic|cyrillic-ext|greek|greek-ext|vietnamese)-/;
 /** Only the editor for computers uses these. */
-const DESKTOP = /^assets\/(monaco-editor|editor\.worker|codicon)-/;
+export const DESKTOP = /^assets\/(monaco-editor|editor\.worker|codicon)-/;
+
+/** The files that a page can load, from its first script on. A worker or a font is there by its name in the text of a script or a style. */
+export function filesOf(files: Map<string, string | Uint8Array>, page: string): Set<string> {
+  const seen = new Set<string>();
+  const names = [...files.keys()].filter((name) => name.startsWith('assets/'));
+  const visit = (name: string): void => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    const text = files.get(name);
+    if (typeof text === 'string') for (const other of names) if (text.includes(other.slice('assets/'.length))) visit(other);
+  };
+  visit(page);
+  return seen;
+}
 
 /** Writes the service worker for the files of a build. studio: the files that only Studio needs. */
 export function serviceWorker(files: Map<string, string | Uint8Array>, studio: Set<string> = new Set()): string {

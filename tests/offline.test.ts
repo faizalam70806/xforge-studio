@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
-import { serviceWorker } from '../src/offline/build.ts';
+import { filesOf, serviceWorker } from '../src/offline/build.ts';
 
 const ORIGIN = 'https://example.test';
 const BASE = '/xforge/';
@@ -131,6 +131,32 @@ test('a new version waits, takes over whole, and keeps the one before for other 
   await third.send('activate');
   assert.equal(browser.store.size, 2);
   await assert.rejects(async () => assert.equal(await third.get('assets/index-1.js'), 'app 1'));
+});
+
+test('Studio is kept only for somebody who has opened it', async () => {
+  const withStudio = (n: number): Map<string, string> => files(n).set('studio/index.html', `studio ${n}`).set(`assets/studio-${n}.js`, `designer ${n}`);
+  const own = (n: number): Set<string> => new Set(['studio/index.html', `assets/studio-${n}.js`]);
+  const browser = new Browser();
+  browser.server = withStudio(1);
+  const first = browser.start(serviceWorker(withStudio(1), own(1)));
+  await first.send('install');
+  assert.deepEqual(browser.loaded.filter((f) => f.includes('studio')), []);
+  // The page of Studio asks for its files.
+  await first.send('message', { data: 'studio' });
+  browser.isOnline = false;
+  assert.deepEqual([await first.get('studio/', { mode: 'navigate' }), await first.get('assets/studio-1.js'), await first.get('', { mode: 'navigate' })], ['studio 1', 'designer 1', 'page 1']);
+  browser.isOnline = true;
+  browser.server = withStudio(2);
+  browser.loaded = [];
+  const second = browser.start(serviceWorker(withStudio(2), own(2)));
+  await second.send('install');
+  assert.deepEqual(browser.loaded.sort(), ['assets/index-2.js', 'assets/studio-2.js', 'icon.svg', 'studio/index.html']);
+});
+
+test('the build knows which files a page can load', () => {
+  const built = new Map([['index.html', '<script src="/xforge/assets/a-1.js">'], ['studio/index.html', '<script src="/xforge/assets/s-1.js">'], ['assets/a-1.js', 'import"./both-1.js";import("./late-1.js")'], ['assets/both-1.js', ''], ['assets/late-1.js', 'new Worker("worker-1.js")'], ['assets/worker-1.js', ''], ['assets/s-1.js', 'import"./both-1.js"'], ['icon.svg', '']]);
+  assert.deepEqual([...filesOf(built, 'index.html')].sort(), ['assets/a-1.js', 'assets/both-1.js', 'assets/late-1.js', 'assets/worker-1.js', 'index.html']);
+  assert.deepEqual([...filesOf(built, 'studio/index.html')].sort(), ['assets/both-1.js', 'assets/s-1.js', 'studio/index.html']);
 });
 
 test('a version with a missing file is never used', async () => {
