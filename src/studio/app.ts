@@ -679,13 +679,13 @@ export class Studio {
   }
 
   /** Loan.Fleet, in the project of the table. */
-  private createExtension({ name, project }: StoredObject): void {
+  private createExtension({ name, project, kind }: StoredObject): void {
     const solution = this.solution!;
     this.attempt(() => {
       const model = solution.project(project)!.model;
       let own = `${name}.${model}`;
       for (let n = 2; solution.find(own); n++) own = `${name}.${model}${n}`;
-      this.openObject(solution.add(project, ObjectFile.create('AxTableExtension', own)));
+      this.openObject(solution.add(project, ObjectFile.create(kind === 'AxForm' ? 'AxFormExtension' : 'AxTableExtension', own)));
     });
   }
 
@@ -914,7 +914,7 @@ export class Studio {
           type: 'button', role: 'tab', 'aria-selected': String(isActive), tabindex: isActive ? 0 : -1,
           onclick: () => this.showTab(tab),
           onkeydown: (e: KeyboardEvent) => this.tabKey(e, tab),
-        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' || file?.kind === 'AxTableExtension' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : file?.kind === 'AxForm' ? 'form' : file?.kind === 'AxMenuItemDisplay' ? 'link' : 'type'), name),
+        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' || file?.kind === 'AxTableExtension' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : file?.kind === 'AxForm' || file?.kind === 'AxFormExtension' ? 'form' : file?.kind === 'AxMenuItemDisplay' ? 'link' : 'type'), name),
         iconButton('close', `Close ${name}`, () => this.closeTab(tab)),
       );
     }));
@@ -1483,7 +1483,7 @@ export class Studio {
       ...(kind === 'AxClass' ? [] : [{ label: 'Open the designer', icon: 'table', keys: 'Enter', run: () => this.openDesign(id) } as const]),
       ...(this.fileOf(id)?.hasCode ? [{ label: 'View code', icon: 'class', keys: kind === 'AxClass' ? 'Enter' : 'F7', run: () => this.openCode(id) } as const] : []),
       ...(kind === 'AxTable' && this.ownTables().includes(object.name) ? [{ label: 'Show the rows', icon: 'view', run: () => this.showData(object.name) } as const, { label: 'Delete all rows', run: () => void this.emptyTable(object.name) }] : []),
-      ...(kind === 'AxTable' ? [{ label: 'Create extension', icon: 'plus', isApart: true, run: () => this.createExtension(object) } as const] : []),
+      ...(kind === 'AxTable' || kind === 'AxForm' ? [{ label: 'Create extension', icon: 'plus', isApart: true, run: () => this.createExtension(object) } as const] : []),
       ...(kind === 'AxTable' ? [{ label: 'New form: Simple List', icon: 'form', isApart: true, run: () => this.newFormFor(object, 'SimpleList') } as const, { label: 'New form: Details Master', icon: 'form', run: () => this.newFormFor(object, 'DetailsMaster') } as const] : []),
       ...(kind === 'AxTable' ? [{ label: 'Show in the schema explorer', icon: 'search', run: () => this.openSchema({ view: 'table', name: object.name }) } as const] : []),
       ...(this.isRunnable(object) ? [

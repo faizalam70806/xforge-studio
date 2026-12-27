@@ -120,6 +120,24 @@ export const FORM_SHAPES: Record<string, Shape> = {
     lists: [controls('Design')],
     order: ['Caption', 'ColumnSpace', 'ColumnSpaceMode', 'DataSource', 'DefaultAction', 'DialogSize', 'HeightMode', 'Pattern', 'PatternVersion', 'SetCompany', 'ShowDeleteButton', 'ShowNewButton', 'Style', 'TitleDataSource', 'UseCaptionFromMenuItem', 'ViewEditMode', 'WidthMode', 'WindowType', 'Controls'],
   },
+  AxFormExtension: {
+    what: 'form extension', title: 'Name', properties: [{ ...name('extension'), help: 'The name of the form, a dot and a word of its own, such as LoanForm.Fleet.' }],
+    lists: [{
+      tag: 'Controls', title: 'Controls', help: 'What the extension adds to the form.', item: 'AxFormExtensionControl', isApart: true,
+      news: ['Button', 'MenuFunctionButton', ...FIELDS, 'ButtonGroup', 'Group', 'TabPage'].map((kind): New => ({ label: KINDS[kind], name: `Form${kind}Control`, type: controlType(kind) })),
+    }],
+    order: ['Name', 'ControlModifications', 'Controls', 'DataSourceModifications', 'DataSourceReferences', 'DataSources', 'Parts', 'PropertyModifications'],
+  },
+  AxFormExtensionControl: {
+    what: 'place in the form', title: 'Parent',
+    properties: [
+      { tag: 'Parent', input: 'parentControl', help: 'The control of the form that gets the new one. Without one, it goes into the design itself.', works: true },
+      { tag: 'PreviousSibling', input: 'control', help: 'The control in front of the new one. Without one, the new one comes last.', works: true },
+      { tag: 'PositionType', input: ['', 'AfterItem', 'Begin'], help: 'AfterItem: behind the previous sibling. Begin: before all others.', works: true },
+    ],
+    lists: [{ tag: 'FormControl', title: 'Control', help: 'The new control.', news: [] }],
+    order: ['Name', 'FormControl', 'Parent', 'PositionType', 'PreviousSibling'],
+  },
   // The quick filter, which has no i:type, and all kinds that Studio does not know.
   AxFormControl: { what: 'control', title: 'Name', isDirect: true, properties: [name('control')], lists: [{ ...controls('Group'), news: [] }], order: CONTROL_ORDER },
   ...Object.fromEntries(CONTROLS),

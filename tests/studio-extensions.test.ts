@@ -68,3 +68,45 @@ test('what is wrong with an extension has its place in the extension', () => {
   assert.throws(() => ObjectFile.create('AxTableExtension', 'Car'), /such as Loan\.Fleet/);
   assert.throws(() => ObjectFile.create('AxTable', 'Car.Fleet'), /cannot be a name/);
 });
+
+const FIELDS = [{ name: 'CarId', kind: 'String' }, { name: 'Seats', kind: 'Integer' }];
+const carForm = (): ObjectFile => ObjectFile.create('AxForm', 'CarForm', { type: 'SimpleList', source: { table: 'Car', caption: 'Cars', fields: FIELDS } });
+
+test('a form extension adds controls to its form, at their place', () => {
+  const extension = ObjectFile.create('AxFormExtension', 'CarForm.Fleet');
+  const { xml } = extension;
+  const plate = add(extension, '', 'Controls', 'String', { Name: 'FleetPlate', DataField: 'FleetPlate', DataSource: 'Car' });
+  assert.equal(plate, 'Controls/0/FormControl/0');
+  extension.set('Controls/0', 'Parent', 'Grid');
+  extension.set('Controls/0', 'PositionType', 'AfterItem');
+  extension.set('Controls/0', 'PreviousSibling', 'Grid_CarId');
+  add(extension, '', 'Controls', 'Button', { Name: 'Wash', Text: 'Wash the car' });
+  extension.set('Controls/1', 'Parent', 'ActionPane');
+  assert.match(extension.xml, /<AxFormExtensionControl xmlns="">\n\t{3}<Name>FormExtensionControl\w+1<\/Name>\n\t{3}<FormControl xmlns=""\n\t{4}i:type="AxFormStringControl">\n\t{4}<Name>FleetPlate<\/Name>\n\t{4}<Type>String<\/Type>\n\t{4}<FormControlExtension\n\t{5}i:nil="true" \/>/);
+  const handler = ObjectFile.create('AxClass', 'Washer', { code: 'class Washer\n{\n    [FormControlEventHandler(formControlStr(CarForm, Wash), FormControlEventType::Clicked)]\n    public static void Wash_OnClicked(FormControl sender, FormControlEventArgs e)\n    {\n        info(sender.name());\n    }\n}\n' });
+  const all = sources(CAR(), fleet(), carForm(), extension, handler);
+  assert.deepEqual(problems(all), []);
+  const run = runFiles(engineFiles(all).files, 'id of CarForm', {}, [{ button: 'click', values: ['Wash'] }, { button: 'close', values: [] }], { data: practiceData() });
+  assert.deepEqual([run.errors, run.failure, run.log], [[], undefined, ['Wash']]);
+  assert.deepEqual(run.views[0].columns.map((c) => c.name), ['CarId', 'FleetPlate', 'Seats']);
+  assert.equal(run.views[0].buttons[0].label, 'Wash the car');
+
+  // What is wrong stands at its control, in the extension or in the form behind it.
+  extension.set(plate, 'DataField', 'Colour');
+  assert.deepEqual(problems(all), [`CarForm.Fleet ${plate}: The table Car has no field Colour.`]);
+  extension.set(plate, 'DataField', 'FleetPlate');
+  const form = all[2].file;
+  const seats = form.controls.find((p) => form.value(p, 'Name') === 'Grid_Seats')!;
+  form.set(seats, 'DataField', 'Chairs');
+  assert.deepEqual(problems(all), [`CarForm ${seats}: The table Car has no field Chairs.`]);
+  form.set(seats, 'DataField', 'Seats');
+  extension.set('Controls/1', 'Parent', 'Nowhere');
+  assert.match(problems(all).join('\n'), /^CarForm\.Fleet Controls\/1: The form CarForm has no control Nowhere\./);
+  assert.match(problems(sources(extension)).join('\n'), /^CarForm\.Fleet : The form CarForm does not exist in this solution/);
+
+  // Deleting a control takes the element around it along.
+  extension.removeAt('Controls/1/FormControl/0');
+  extension.removeAt(plate);
+  assert.equal(extension.xml, xml);
+  assert.throws(() => form.removeAt('Design/0'), /Every form has a design/);
+});

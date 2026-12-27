@@ -30,7 +30,7 @@ export interface DesignerHost {
 
 /** The icon of an entry says to which list it belongs. */
 const ICONS: Record<string, IconName> = {
-  AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', AxTableExtension: 'table', DataSources: 'table', Design: 'form', Controls: 'element', Fields: 'field', FieldGroups: 'group', Indexes: 'key', Relations: 'relation', Constraints: 'link', EnumValues: 'element', Methods: 'method', TableReferences: 'relation', Events: 'event',
+  AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', AxTableExtension: 'table', AxFormExtension: 'form', FormControl: 'element', DataSources: 'table', Design: 'form', Controls: 'element', Fields: 'field', FieldGroups: 'group', Indexes: 'key', Relations: 'relation', Constraints: 'link', EnumValues: 'element', Methods: 'method', TableReferences: 'relation', Events: 'event',
 };
 /** These lists have an order that counts, so their entries can move. */
 const SORTED = new Set(['EnumValues', 'Fields']);

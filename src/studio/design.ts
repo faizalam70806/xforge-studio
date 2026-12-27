@@ -54,8 +54,9 @@ function noteOf(file: ObjectFile, path: Path): string {
       return [value('Table') !== value('Name') && value('Table'), value('DeleteAction')].filter(Boolean).join(', ');
     case 'DataSources':
       return value('Table') !== value('Name') ? value('Table') : '';
+    case 'FormControl':
     case 'Controls':
-      return [kindName(file.typeOf(path)), value('DataField') || value('DataMethod') || value('MenuItemName') || (/^(TabPage|Group)$/.test(kindName(file.typeOf(path)).replace(' ', '')) && value('Caption'))].filter(Boolean).join(', ');
+      return !file.typeOf(path) && file.kind === 'AxFormExtension' ? '' : [kindName(file.typeOf(path)), value('DataField') || value('DataMethod') || value('MenuItemName') || (/^(TabPage|Group)$/.test(kindName(file.typeOf(path)).replace(' ', '')) && value('Caption'))].filter(Boolean).join(', ');
     case 'Design':
       return value('Pattern');
     case 'EnumValues':
@@ -74,6 +75,7 @@ export function titleOf(file: ObjectFile, path: Path): string {
     return own || other ? `${own || '?'} == ${other || '?'}` : 'New condition';
   }
   if (listOf(path) === 'Design') return 'Design';
+  if (file.kind === 'AxFormExtension' && listOf(path) === 'Controls' && !parentOf(path)) return `In ${value('Parent') || 'the design'}`;
   if (listOf(path) === 'TableReferences') return value('Table') || value('RelatedField') ? `${value('Table') || '?'}.${value('RelatedField') || '?'}` : 'New table reference';
   const { title, what } = file.shapeOf(path)!;
   return value(title) || `New ${what}`;
@@ -106,7 +108,7 @@ export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode
     const [first] = shape.lists;
     return {
       key: path, path, text: titleOf(file, path), note: noteOf(file, path), errors: errorsIn(path),
-      children: !first ? (/^AxForm(MenuFunction)?ButtonControl$/.test(file.typeOf(path)) ? [formEvents(file, path)] : undefined) : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' ? { ...entry(pathOf('', 'Design', 0)), help: l.help } : list(path, l.tag, l.title, l.help))).concat(listOf(path) === 'DataSources' ? [formEvents(file, path)] : []),
+      children: !first ? (/^AxForm(MenuFunction)?ButtonControl$/.test(file.typeOf(path)) ? [formEvents(file, path)] : undefined) : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' || l.tag === 'FormControl' ? { ...entry(pathOf(path, l.tag, 0)), help: l.help } : list(path, l.tag, l.title, l.help))).concat(listOf(path) === 'DataSources' ? [formEvents(file, path)] : []),
     };
   };
   const root = entry('');
@@ -169,6 +171,10 @@ function fieldsOf(solution: Solution | undefined, table: ObjectFile | undefined)
 /** What a property can have. */
 export function choicesOf(solution: Solution | undefined, types: DataTypes, file: ObjectFile, path: Path, { input, tag }: Property): Choices | undefined {
   const related = (): ObjectFile | undefined => tableNamed(solution, file.value(path, 'Table') || file.value(parentOf(path), 'RelatedTable') || file.value(path, 'RelatedTable'));
+  // An extension uses what its form has.
+  const target = file.kind === 'AxFormExtension' ? solution?.find(targetOf(file.name)) : undefined;
+  const form = (): ObjectFile => (target?.kind === 'AxForm' && solution!.file(target.id)) || file;
+  const extended = file;
   const kinds: Partial<Record<Input & string, () => Choices>> = {
     yes: () => ({ values: ['No', 'Yes'] }),
     true: () => ({ values: ['false', 'true'] }),
@@ -180,9 +186,12 @@ export function choicesOf(solution: Solution | undefined, types: DataTypes, file
     enum: () => ({ values: byName([...own(solution, 'AxEnum'), ...ENUMS]), isOpen: true }),
     table: () => ({ values: byName([...own(solution, 'AxTable'), ...TABLES]), isOpen: true }),
     field: () => ({ values: ['', ...fieldsOf(solution, file), ...(tag === 'DataField' || tag === 'Field' ? SYSTEM_FIELD_NAMES : [])] }),
-    dataSource: () => ({ values: ['', ...file.sourceNames] }),
+    dataSource: () => ({ values: ['', ...form().sourceNames] }),
+    control: () => ({ values: ['', ...form().controls.map((p) => form().value(p, 'Name'))] }),
+    parentControl: () => ({ values: ['', ...form().controls.filter((p) => form().shapeOf(p)?.lists.length).map((p) => form().value(p, 'Name'))] }),
     dataField: () => {
-      const source = file.list('', 'DataSources').find((p) => file.value(p, 'Name').toLowerCase() === file.value(path, 'DataSource').toLowerCase());
+      const file = form();
+      const source = file.list('', 'DataSources').find((p) => file.value(p, 'Name').toLowerCase() === (extended.value(path, 'DataSource') || file.sourceNames[0] || '').toLowerCase());
       return { values: ['', ...fieldsOf(solution, source === undefined ? undefined : tableNamed(solution, file.value(source, 'Table'))), ...(source ? SYSTEM_FIELD_NAMES : [])] };
     },
     form: () => ({ values: byName(['', ...own(solution, /^class$/i.test(file.value(path, 'ObjectType')) ? 'AxClass' : 'AxForm')]), isOpen: true }),

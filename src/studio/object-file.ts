@@ -4,13 +4,13 @@
 import { cleanCode, indented, joinCode, splitCode } from '../store/fo-files.ts';
 import { isClassName, renameClass } from '../store/workspace.ts';
 import { cdata } from '../store/xml.ts';
-import { newForm, newMenuItem, type FormSource, type Pattern } from './form-patterns.ts';
+import { newForm, newFormExtension, newMenuItem, type FormSource, type Pattern } from './form-patterns.ts';
 import { joinForm, splitForm, type Method, type Part } from './form-code.ts';
 import { SHAPES, type List, type New, type Property, type Shape } from './shapes.ts';
 import { find, insert, makeNode, nodesOf, readTree, remove, setRaw, setText, textOf, typeOf, writeNode, writeTree, type Node, type Tree } from './xml-tree.ts';
 
-export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay' | 'AxTableExtension';
-export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay', 'AxTableExtension'];
+export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay' | 'AxTableExtension' | 'AxFormExtension';
+export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay', 'AxTableExtension', 'AxFormExtension'];
 
 /** Where a node is: the list and the number in it, from the object to the inside. The object itself has an empty path. */
 export type Path = string;
@@ -20,7 +20,9 @@ export const parentOf = (path: Path): Path => path.split('/').slice(0, -2).join(
 export const listOf = (path: Path): string => path.split('/').at(-2) ?? '';
 
 /** How far inside a node is. The design of a form is one element, no list. */
-const depthOf = (path: Path): number => (path ? path.split('/').length - (path.startsWith('Design/') ? 1 : 0) : 0);
+const depthOf = (path: Path): number => (path ? path.split('/').length - path.split('/').filter((p) => SINGLE.has(p)).length : 0);
+/** These are one element each, no lists. The others have a number, so these have the number 0. */
+const SINGLE = new Set(['Design', 'FormControl']);
 const DECLARATION = 'classDeclaration';
 
 /** Something that somebody has to put right first. The message is for the person at the keyboard. */
@@ -58,6 +60,7 @@ export class ObjectFile {
     demandName(kind, name);
     if (kind === 'AxForm') return ObjectFile.read(newForm(name, options.type as Pattern, options.source))!;
     if (kind === 'AxMenuItemDisplay') return ObjectFile.read(newMenuItem(name))!;
+    if (kind === 'AxFormExtension') return ObjectFile.read(newFormExtension(name))!;
     const first = options.type ? ` xmlns=""\n\ti:type="${options.type}"` : '';
     const file = new ObjectFile(readTree(`<?xml version="1.0" encoding="utf-8"?>\n<${kind} xmlns:i="http://www.w3.org/2001/XMLSchema-instance"${first}>\n\t<Name>${name}</Name>\n</${kind}>`)!);
     const { root } = file.tree;
@@ -84,6 +87,38 @@ export class ObjectFile {
     return writeTree(this.tree);
   }
 
+  /** A form with the controls of its extensions, and where each control comes from. Only for reading. */
+  withControls(others: ObjectFile[]): { file: ObjectFile; from: Map<Path, { file: ObjectFile; path: Path }>; lost: { file: ObjectFile; path: Path; tag: string; name: string }[] } {
+    const file = new ObjectFile(readTree(this.xml)!);
+    const { tree } = file;
+    const places = new Map<Node, { file: ObjectFile; path: Path }>(file.controls.map((path) => [file.node(path)!, { file: this, path }]));
+    const lost: { file: ObjectFile; path: Path; tag: string; name: string }[] = [];
+    for (const other of others.map((o) => new ObjectFile(readTree(o.xml)!))) {
+      const own = others.find((o) => o.name === other.name)!;
+      for (const path of other.controls) places.set(other.node(path)!, { file: own, path });
+      for (const path of other.list('', 'Controls')) {
+        const node = find(other.node(path), 'FormControl');
+        if (!node) continue;
+        const named = (name: string): Path | undefined => file.controls.find((p) => file.value(p, 'Name').toLowerCase() === name.toLowerCase());
+        const [parent, sibling] = [other.value(path, 'Parent'), other.value(path, 'PreviousSibling')];
+        const into = parent ? named(parent) : 'Design/0';
+        if (into === undefined || (sibling && !named(sibling))) {
+          lost.push({ file: own, path, tag: into === undefined ? 'Parent' : 'PreviousSibling', name: into === undefined ? parent : sibling });
+          continue;
+        }
+        const list = find(file.node(into), 'Controls') ?? file.add(file.node(into)!, makeNode(tree, 'Controls', depthOf(into) + 1), depthOf(into));
+        const all = nodesOf(list);
+        const position = other.value(path, 'PositionType');
+        const before = position === 'Begin' ? all[0] : sibling ? all[all.indexOf(file.node(named(sibling)!)!) + 1] : undefined;
+        node.name = 'AxFormControl';
+        node.open = node.open.replace('<FormControl', '<AxFormControl');
+        node.close = node.close.replace('</FormControl', '</AxFormControl');
+        insert(tree, list, node, depthOf(into) + 1, before);
+      }
+    }
+    return { file, from: new Map(file.controls.map((path) => [path, places.get(file.node(path)!)!])), lost };
+  }
+
   /** This object with the entries of others behind its own. Only for reading. */
   plus(others: ObjectFile[], tags: string[]): ObjectFile {
     const all = new ObjectFile(readTree(this.xml)!);
@@ -108,7 +143,7 @@ export class ObjectFile {
   private node(path: Path): Node | undefined {
     const parts = path ? path.split('/') : [];
     let node: Node | undefined = this.tree.root;
-    for (let i = 0; i < parts.length; i += 2) node = parts[i] === 'Design' ? find(node, 'Design') : nodesOf(parts[i] === 'Methods' ? find(find(node, 'SourceCode'), 'Methods') : find(node, parts[i]))[Number(parts[i + 1])];
+    for (let i = 0; i < parts.length; i += 2) node = SINGLE.has(parts[i]) ? find(node, parts[i]) : nodesOf(parts[i] === 'Methods' ? find(find(node, 'SourceCode'), 'Methods') : find(node, parts[i]))[Number(parts[i + 1])];
     return node;
   }
 
@@ -134,7 +169,7 @@ export class ObjectFile {
   /** The paths of the entries in a list. */
   list(path: Path, tag: string): Path[] {
     const node = this.node(path);
-    if (tag === 'Design') return find(node, tag) ? [pathOf(path, tag, 0)] : [];
+    if (SINGLE.has(tag)) return find(node, tag) ? [pathOf(path, tag, 0)] : [];
     const list = tag === 'Methods' ? find(find(node, 'SourceCode'), 'Methods') : find(node, tag);
     return nodesOf(list).map((_, i) => pathOf(path, tag, i));
   }
@@ -164,7 +199,7 @@ export class ObjectFile {
     if (!node || !shape) return { known: [], others: [] };
     const type = typeOf(node);
     const known = shape.properties.filter((p) => !p.types || p.types.includes(type));
-    const lists = new Set([...shape.lists.map((l) => l.tag), 'SourceCode', 'Source', ...(node.name === 'AxFormControl' ? ['Type'] : [])]);
+    const lists = new Set([...shape.lists.map((l) => l.tag), 'SourceCode', 'Source', ...(node.name === 'AxFormControl' || node.name === 'FormControl' ? ['Type'] : [])]);
     const others = nodesOf(node).map((n) => n.name).filter((tag) => !lists.has(tag) && !known.some((p) => p.tag === tag));
     return { known, others: others.filter((tag) => !nodesOf(find(node, tag)).length && textOf(find(node, tag)!).trim() !== '') };
   }
@@ -215,12 +250,24 @@ export class ObjectFile {
     const { item: known, isApart } = this.listShape(path, tag)!;
     const item = known!;
     const at = nodesOf(list).length;
-    const node = makeNode(this.tree, item, depth + 2, kind.type);
+    // An extension has an element around its control that says where the control goes.
+    const isAround = item === 'AxFormExtensionControl';
+    const node = makeNode(this.tree, item, depth + 2, isAround ? undefined : kind.type);
     if (isApart) apart(node);
     insert(this.tree, list, node, depth + 1);
     // An empty element must have its two tags before something goes in.
     setRaw(node, this.tree.line + this.tree.step.repeat(depth + 2));
     const own = pathOf(path, tag, at);
+    if (isAround) {
+      setText(this.add(node, makeNode(this.tree, 'Name', depth + 3), depth + 2), `FormExtensionControl${Math.random().toString(36).slice(2, 11)}1`);
+      const control = this.add(node, makeNode(this.tree, 'FormControl', depth + 3, kind.type), depth + 2);
+      setRaw(control, this.tree.line + this.tree.step.repeat(depth + 3));
+      this.startControl(control, kind.type!, depth + 3);
+      const inside = pathOf(own, 'FormControl', 0);
+      this.set(inside, 'Name', name);
+      if (this.shape(control)!.lists.length) this.add(control, makeNode(this.tree, 'Controls', depth + 4), depth + 3);
+      return inside;
+    }
     const shape = this.shape(node)!;
     if (item === 'AxFormControl') this.startControl(node, kind.type!, depth + 2);
     if (shape.order.includes('Name') && name) this.set(own, 'Name', name);
@@ -241,12 +288,13 @@ export class ObjectFile {
 
   /** The nodes that must have other names: the entries of the same list, but all controls of a form. */
   private namesakes(path: Path, tag: string): Path[] {
-    return tag === 'Controls' ? this.controls : this.list(path, tag);
+    return tag === 'Controls' || tag === 'FormControl' ? this.controls : this.list(path, tag);
   }
 
   /** All controls of a form, from the outside to the inside. */
   get controls(): Path[] {
     const inside = (path: Path): Path[] => this.list(path, 'Controls').flatMap((p) => [p, ...inside(p)]);
+    if (this.kind === 'AxFormExtension') return this.list('', 'Controls').flatMap((p) => this.list(p, 'FormControl')).flatMap((p) => [p, ...inside(p)]);
     return inside('Design/0');
   }
 
@@ -272,6 +320,9 @@ export class ObjectFile {
   removeAt(path: Path): void {
     const node = this.node(path);
     if (!node || !path) return;
+    if (listOf(path) === 'Design') throw new DesignProblem('Every form has a design. Delete the controls inside of it.');
+    // Without its control, the element around it says nothing.
+    if (listOf(path) === 'FormControl') return this.removeAt(parentOf(path));
     const parent = this.node(parentOf(path));
     remove(listOf(path) === 'Methods' ? find(find(parent, 'SourceCode'), 'Methods')! : find(parent, listOf(path))!, node);
   }

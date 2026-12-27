@@ -10,7 +10,7 @@ import type { Project, Solution, StoredObject } from '../solution.ts';
 import { EDTS, ENUMS, TABLES } from '../system-objects.ts';
 import { Tree, type TreeNode } from './tree.ts';
 
-const OBJECT_ICONS: Record<StoredObject['kind'], IconName> = { AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', AxTableExtension: 'table', File: 'text' };
+const OBJECT_ICONS: Record<StoredObject['kind'], IconName> = { AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', AxTableExtension: 'table', AxFormExtension: 'form', File: 'text' };
 
 export interface SolutionHost {
   solution(): Solution | undefined;
@@ -178,6 +178,7 @@ export class ApplicationExplorer {
       { text: 'Classes', nodes: [...own('AxClass'), ...system(classes, 'class:', 'class')] },
       { text: 'Display Menu Items', nodes: own('AxMenuItemDisplay') },
       { text: 'Extended Data Types', nodes: [...own('AxEdt'), ...system(EDTS, 'edt:', 'type', (name) => types.get(name) ?? '')] },
+      ...(own('AxFormExtension').length ? [{ text: 'Form Extensions', nodes: own('AxFormExtension') }] : []),
       { text: 'Forms', nodes: own('AxForm') },
       ...(own('AxTableExtension').length ? [{ text: 'Table Extensions', nodes: own('AxTableExtension') }] : []),
       { text: 'Tables', nodes: [...own('AxTable'), ...system(TABLES, '@', 'table')] },

@@ -4,7 +4,7 @@
 import { FORM_SHAPES } from './form-shapes.ts';
 
 /** How somebody gives a value. The kinds with a name offer what the solution has. */
-export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | 'relationToThis' | 'dataSource' | 'dataField' | 'form' | 'menuItem' | string[];
+export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | 'relationToThis' | 'dataSource' | 'dataField' | 'parentControl' | 'control' | 'form' | 'menuItem' | string[];
 
 export interface Property {
   tag: string;

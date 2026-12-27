@@ -131,8 +131,9 @@ export function engineFiles(given: Source[], labels: { id: string; name: string;
         if (problem) types.problems.push({ id, path: '', ...problem });
         return [];
       }
-      // Its table has it.
+      // Its table or form has it.
       case 'AxTableExtension':
+      case 'AxFormExtension':
         return [];
     }
   });
