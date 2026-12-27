@@ -44,7 +44,7 @@ A second page for those who want to practise development as it is done in Visual
 - **Open in Studio** in the menu of a project copies it. The project in the playground stays as it is.
 - **Forms and extensions.** A right click on a table makes a form with the pattern Simple List or Details Master and a display menu item for it, and Start opens the form. Extensions add fields to a table and controls to a form, and Chain of Command and event handlers work for tables, classes, forms, data sources and buttons.
 
-Studio is new. Queries, data entities and security are not there yet. The SQL shows what happens to the tables; the exact statements of F&O are not public and can differ. Nobody has built files from Studio in F&O.
+Studio is new. It has queries, and roles, duties and privileges, but a role does not limit yet what opens. Views and data entities are not there yet. The SQL shows what happens to the tables; the exact statements of F&O are not public and can differ. Nobody has built files from Studio in F&O.
 
 The schema explorer shows the [Common Data Model](https://github.com/microsoft/CDM) by Microsoft, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened and in another format; [NOTICE](NOTICE) says what was changed. It is of March 2022, so a real version can differ, and it does not have every table. It names the related tables but not the fields of the joins, and the page says so instead of guessing them.
 
