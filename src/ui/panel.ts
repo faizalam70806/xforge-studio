@@ -262,14 +262,17 @@ export class Panel {
 
   showErrors(diagnostics: PlacedError[]): void {
     const count = String(diagnostics.length);
-    this.badge.hidden = diagnostics.length === 0;
+    if (this.badge.hidden !== !diagnostics.length) {
+      this.badge.hidden = !diagnostics.length;
+      this.slide();
+    }
     if (this.badge.textContent !== count) {
       this.badge.textContent = count;
       this.badge.classList.remove('bump');
       requestAnimationFrame(() => this.badge.classList.add('bump'));
     }
     if (!diagnostics.length) {
-      this.views.errors.replaceChildren(h('p', { class: 'panel-empty' }, 'No errors in this project.'));
+      this.views.errors.replaceChildren(h('p', { class: 'panel-empty' }, 'No errors.'));
       return;
     }
     this.views.errors.replaceChildren(
@@ -288,7 +291,7 @@ export class Panel {
               h('span', { class: 'error-file' }, this.host.fileName(d.file)),
               h('span', { class: 'error-place' }, d.place ?? `Line ${d.line}, column ${d.col}`),
             ),
-            d.fixes && h('button', { type: 'button', class: 'key small fix', title: 'Let the playground change the code', onclick: () => this.host.fix(d, d.fixes![0]) }, icon('wand'), d.fixes[0].title),
+            d.fixes && h('button', { type: 'button', class: 'key small fix', title: 'Change the code like this', onclick: () => this.host.fix(d, d.fixes![0]) }, icon('wand'), d.fixes[0].title),
           ),
         ),
       ),

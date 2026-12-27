@@ -326,6 +326,8 @@ export class MonacoEditor implements CodeEditor {
       suggest: { localityBonus: true },
     });
     this.editor.onDidChangeCursorPosition(({ position }) => events.cursor(position.lineNumber, position.column));
+    // On Linux, the editor has another key for this.
+    this.editor.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => this.format());
     this.addMargin();
     // A click in the moment a file opens can miss the text, which is drawn a little later.
     this.element.addEventListener('mousedown', () =>

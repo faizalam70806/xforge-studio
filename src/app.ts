@@ -149,7 +149,7 @@ export class App {
     // Versions, rows and folders of projects that are gone for good only take space.
     await db?.cleanUp().catch(console.error);
     await app.transfer.load().catch(console.error);
-    await startOffline(!isMobileBrowser(), (use) =>
+    await startOffline(isMobileBrowser() ? [] : ['desktop'], (use) =>
       showToast('A new version of XFORGE++ is ready', { label: 'Use it now', run: () => void (app.saver?.flush() ?? Promise.resolve()).then(use) }),
     ).catch(console.error);
   }
@@ -224,6 +224,7 @@ export class App {
       viewChanged: () => this.storeView(),
     });
     this.dataView = new DataView({
+      hint: 'A SQL script fills it with INSERT.',
       tables: () => this.tables(),
       view: async (table) => {
         const project = this.dataProject;

@@ -7,6 +7,8 @@ export interface MenuEntry {
   icon?: IconName;
   keys?: string;
   disabled?: boolean;
+  /** A line above it. */
+  isApart?: boolean;
   run(): void;
 }
 
@@ -19,7 +21,7 @@ export function showMenu(entries: MenuEntry[], x: number, y: number): void {
   const buttons = entries.map((entry) =>
     h(
       'button',
-      { type: 'button', role: 'menuitem', disabled: entry.disabled, onclick: () => (close(), entry.run()) },
+      { type: 'button', role: 'menuitem', class: entry.isApart && 'apart', disabled: entry.disabled, onclick: () => (close(), entry.run()) },
       withIcons && (entry.icon ? icon(entry.icon) : h('span', { class: 'icon' })),
       h('span', { class: 'menu-label' }, entry.label),
       entry.keys !== undefined && h('kbd', {}, entry.keys),
@@ -50,7 +52,8 @@ export function showMenu(entries: MenuEntry[], x: number, y: number): void {
   addEventListener('blur', outside);
   closeMenu = close;
   document.body.append(menu);
-  const { width, height } = menu.getBoundingClientRect();
+  // Not the box on the screen: the menu is still opening, and a little smaller there.
+  const { offsetWidth: width, offsetHeight: height } = menu;
   menu.style.left = `${Math.max(4, Math.min(x, innerWidth - width - 4))}px`;
   menu.style.top = `${Math.max(4, Math.min(y, innerHeight - height - 4))}px`;
   // It opens out of the place somebody has clicked.

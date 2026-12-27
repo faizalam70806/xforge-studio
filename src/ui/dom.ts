@@ -64,7 +64,10 @@ const ICONS = {
   upload: 'M8 10V2.6 M4.8 5.6L8 2.4l3.2 3.2 M2.6 13.2h10.8',
 } as const;
 
-export type IconName = keyof typeof ICONS;
+/** Studio brings more of them along, so that the playground does not have to load them. */
+export type IconName = keyof typeof ICONS | 'type' | 'field' | 'group' | 'key' | 'relation' | 'element' | 'method' | 'event';
+const icons: Partial<Record<IconName, string>> = ICONS;
+export const addIcons = (more: Partial<Record<IconName, string>>): void => void Object.assign(icons, more);
 
 export function icon(name: IconName): SVGSVGElement {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -72,7 +75,7 @@ export function icon(name: IconName): SVGSVGElement {
   svg.setAttribute('class', `icon icon-${name}`);
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', ICONS[name]);
+  path.setAttribute('d', icons[name]!);
   svg.append(path);
   return svg;
 }

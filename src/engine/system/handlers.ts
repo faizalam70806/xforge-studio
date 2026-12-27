@@ -29,7 +29,7 @@ interface Around {
 }
 
 /** The events with -ing and -ed around a method of a table, and the parameters of that method. */
-const EVENTS: Record<string, { before: string; after: string; parameters: string; returns: string; args: string }> = {
+export const EVENTS: Record<string, { before: string; after: string; parameters: string; returns: string; args: string }> = {
   insert: { before: 'Inserting', after: 'Inserted', parameters: '', returns: 'void', args: 'DataEventArgs' },
   update: { before: 'Updating', after: 'Updated', parameters: '', returns: 'void', args: 'DataEventArgs' },
   delete: { before: 'Deleting', after: 'Deleted', parameters: '', returns: 'void', args: 'DataEventArgs' },
