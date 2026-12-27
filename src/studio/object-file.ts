@@ -9,8 +9,8 @@ import { joinForm, splitForm, type Method, type Part } from './form-code.ts';
 import { SHAPES, type List, type New, type Property, type Shape } from './shapes.ts';
 import { find, insert, makeNode, nodesOf, readTree, remove, setRaw, setText, textOf, typeOf, writeNode, writeTree, type Node, type Tree } from './xml-tree.ts';
 
-export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay';
-export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay'];
+export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay' | 'AxTableExtension';
+export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay', 'AxTableExtension'];
 
 /** Where a node is: the list and the number in it, from the object to the inside. The object itself has an empty path. */
 export type Path = string;
@@ -26,6 +26,16 @@ const DECLARATION = 'classDeclaration';
 /** Something that somebody has to put right first. The message is for the person at the keyboard. */
 export class DesignProblem extends Error {}
 
+/** An extension has the name of its object in front: Loan.Fleet. */
+const demandName = (kind: ObjectKind, name: string): void => {
+  if (isObjectName(kind, name)) return;
+  throw new DesignProblem(kind.endsWith('Extension') ? `${name || 'An empty text'} cannot be a name. An extension is called like its object, a dot and a word of its own, such as Loan.Fleet.` : `${name || 'An empty text'} cannot be a name. Use letters, digits and _, and start with a letter.`);
+};
+const isObjectName = (kind: ObjectKind, name: string): boolean => {
+  const parts = name.split('.');
+  return parts.length === (kind.endsWith('Extension') ? 2 : 1) && parts.every(isClassName);
+};
+
 const STANDARD_GROUPS = ['AutoReport', 'AutoLookup', 'AutoIdentification', 'AutoSummary', 'AutoBrowse'];
 
 export class ObjectFile {
@@ -40,12 +50,12 @@ export class ObjectFile {
     const tree = readTree(xml);
     if (!tree || !KINDS.includes(tree.root.name as ObjectKind)) return undefined;
     const file = new ObjectFile(tree);
-    return isClassName(file.name) ? file : undefined;
+    return isObjectName(file.kind, file.name) ? file : undefined;
   }
 
   /** A new object, as Visual Studio starts one. type is the kind of a data type, such as AxEdtString, or the pattern of a form. */
   static create(kind: ObjectKind, name: string, options: { type?: string; code?: string; source?: FormSource } = {}): ObjectFile {
-    if (!isClassName(name)) throw new DesignProblem(`${name || 'An empty text'} cannot be a name. Use letters, digits and _, and start with a letter.`);
+    demandName(kind, name);
     if (kind === 'AxForm') return ObjectFile.read(newForm(name, options.type as Pattern, options.source))!;
     if (kind === 'AxMenuItemDisplay') return ObjectFile.read(newMenuItem(name))!;
     const first = options.type ? ` xmlns=""\n\ti:type="${options.type}"` : '';
@@ -59,7 +69,9 @@ export class ObjectFile {
     }
     if (kind === 'AxEnum') setText(file.add(root, makeNode(file.tree, 'UseEnumValue', 1), 0), 'No');
     if (kind === 'AxTable') setText(insertInto(file.tree, file.add(root, makeNode(file.tree, 'SubscriberAccessLevel', 1), 0), 'Read', 1), 'Allow');
-    for (const { tag } of file.shape(root)!.lists) file.add(root, makeNode(file.tree, tag, 1), 0);
+    const { lists, order } = file.shape(root)!;
+    // An extension has all its lists, also those that Studio only keeps.
+    for (const tag of kind === 'AxTableExtension' ? order.slice(1) : lists.map((l) => l.tag)) file.add(root, makeNode(file.tree, tag, 1), 0);
     if (kind === 'AxEdt') file.add(root, makeNode(file.tree, 'Relations', 1), 0);
     if (kind === 'AxTable') for (const group of STANDARD_GROUPS) {
       const path = file.addTo('', 'FieldGroups', { label: '', name: '' }, group);
@@ -70,6 +82,17 @@ export class ObjectFile {
 
   get xml(): string {
     return writeTree(this.tree);
+  }
+
+  /** This object with the entries of others behind its own. Only for reading. */
+  plus(others: ObjectFile[], tags: string[]): ObjectFile {
+    const all = new ObjectFile(readTree(this.xml)!);
+    const { tree } = all;
+    for (const tag of tags) {
+      const list = find(tree.root, tag) ?? all.add(tree.root, makeNode(tree, tag, 1), 0);
+      for (const other of others) for (const node of nodesOf(find(other.tree.root, tag))) insert(tree, list, node, 1);
+    }
+    return all;
   }
 
   get kind(): ObjectKind {
@@ -152,7 +175,7 @@ export class ObjectFile {
     const property = node && this.shape(node)?.properties.find((p) => p.tag === tag);
     if (!node || !property) return;
     const text = property.input === 'text' ? value : value.trim();
-    if (property.input === 'name' && !isClassName(text)) throw new DesignProblem(`${text || 'An empty text'} cannot be a name. Use letters, digits and _, and start with a letter.`);
+    if (property.input === 'name') demandName(path ? 'AxClass' : this.kind, text);
     if (property.input === 'number' && !/^-?\d*$/.test(text)) throw new DesignProblem(`${text} is not a whole number.`);
     if (tag === 'Name' && listOf(path)) this.demandFree(path, text);
     const now = find(node, tag);

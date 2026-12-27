@@ -6,6 +6,7 @@ import { type Diagnostic, type SourceFile } from '../engine/source.ts';
 import { DELETE_RULES, splitTableFile, TABLE_KINDS, VALID_FROM, VALID_TO, writeTableFile, type DeleteDesign, type FieldDesign, type RelationDesign } from '../engine/tables.ts';
 import { EXTENDED, typeName, type ExtendedType } from '../engine/types.ts';
 import { writeFormFile } from '../engine/forms.ts';
+import { withExtensions } from './extensions.ts';
 import { formParts, menuItemProblem } from './form-design.ts';
 import { ObjectFile, parentOf, type Path } from './object-file.ts';
 
@@ -103,7 +104,8 @@ export class DataTypes {
 const aWord = (word: string): string => `${/^[aeiu]/.test(word) ? 'an' : 'a'} ${word}`;
 
 /** The files for the engine. The id of each one is that of its object. */
-export function engineFiles(sources: Source[], labels: { id: string; name: string; text: string }[] = []): EngineFiles {
+export function engineFiles(given: Source[], labels: { id: string; name: string; text: string }[] = []): EngineFiles {
+  const { sources, problems, home } = withExtensions(given);
   const types = new DataTypes(sources);
   const files = sources.flatMap((source): SourceFile[] => {
     const { id, name, file } = source;
@@ -129,10 +131,13 @@ export function engineFiles(sources: Source[], labels: { id: string; name: strin
         if (problem) types.problems.push({ id, path: '', ...problem });
         return [];
       }
+      // Its table has it.
+      case 'AxTableExtension':
+        return [];
     }
   });
   files.push(...labels.map(({ id, name, text }): SourceFile => ({ id, name, kind: 'label', text: writeLabels(readLabels(text)) })));
-  return { files, problems: types.problems };
+  return { files, problems: [...problems, ...types.problems].map(home) };
 }
 
 function enumText(file: ObjectFile): string {
@@ -230,7 +235,8 @@ function basicType(file: ObjectFile, path: Path): string {
 }
 
 /** Turns what the engine says about its files into places in the objects. */
-export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], sources: Source[]): Problem[] {
+export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], given: Source[]): Problem[] {
+  const { sources, home } = withExtensions(given);
   return diagnostics.flatMap((d): Problem | Problem[] => {
     const { file: id, message, line, col } = d;
     const file = sources.find((s) => s.id === id)?.file;
@@ -248,7 +254,7 @@ export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], sourc
     // What is not finished has its own message already.
     if (unfinished(file).some((u) => u.path === path || parentOf(u.path) === path)) return [];
     return { id, message, path: file.has(path) ? path : '' };
-  });
+  }).map(home);
 }
 
 const PARTS: Record<string, (file: ObjectFile) => Path[]> = {

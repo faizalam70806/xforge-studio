@@ -1,6 +1,7 @@
 // What the window shows about an object: the nodes of its design, and the properties of one node.
 
 import { EVENTS } from '../engine/system/handlers.ts';
+import { targetOf } from './extensions.ts';
 import { controlName } from './form-shapes.ts';
 import { codeType, type DataTypes, type Problem } from './engine-files.ts';
 import { listOf, parentOf, pathOf, type ObjectFile, type Path } from './object-file.ts';
@@ -66,7 +67,7 @@ function noteOf(file: ObjectFile, path: Path): string {
 export function titleOf(file: ObjectFile, path: Path): string {
   const value = (tag: string): string => file.value(path, tag);
   if (listOf(path) === 'Constraints') {
-    const own = value('Field') ? `${file.name}.${value('Field')}` : value('Value') || value('ValueStr');
+    const own = value('Field') ? `${targetOf(file.name)}.${value('Field')}` : value('Value') || value('ValueStr');
     const other = value('RelatedField') ? `${file.value(parentOf(path), 'RelatedTable') || '?'}.${value('RelatedField')}` : value('ValueStr') || value('Value');
     return own || other ? `${own || '?'} == ${other || '?'}` : 'New condition';
   }
@@ -135,9 +136,12 @@ export function tableNamed(solution: Solution | undefined, name: string): Object
 function fieldsOf(solution: Solution | undefined, table: ObjectFile | undefined): string[] {
   const names: string[] = [];
   const seen = new Set<string>();
-  for (let t = table; t && !seen.has(t.name); t = tableNamed(solution, t.value('', 'Extends'))) {
+  // An extension can use everything that its table has.
+  const first = table?.kind === 'AxTableExtension' ? tableNamed(solution, targetOf(table.name)) ?? table : table;
+  for (let t = first; t && !seen.has(t.name); t = tableNamed(solution, t.value('', 'Extends'))) {
     seen.add(t.name);
-    names.push(...t.list('', 'Fields').map((p) => t!.value(p, 'Name')));
+    const extensions = own(solution, 'AxTableExtension').filter((n) => targetOf(n).toLowerCase() === t!.name.toLowerCase()).map((n) => solution!.file(solution!.find(n)!.id)!);
+    for (const f of [t, ...extensions]) names.push(...f.list('', 'Fields').map((p) => f.value(p, 'Name')));
   }
   return names;
 }

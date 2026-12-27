@@ -111,6 +111,13 @@ const TABLE: Shape = {
     'DeleteActions', 'FieldGroups', 'Fields', 'FullTextIndexes', 'Indexes', 'Mappings', 'Relations', 'StateMachines'],
 };
 
+/** What another model adds to a table, without a change of the table itself. */
+const TABLE_EXTENSION: Shape = {
+  what: 'table extension', title: 'Name', properties: [{ ...name('extension'), help: 'The name of the table, a dot and a word of its own, such as Loan.Fleet.' }],
+  lists: TABLE.lists.filter((l) => ['Fields', 'FieldGroups', 'Indexes', 'Relations'].includes(l.tag)),
+  order: ['Name', 'FieldGroupExtensions', 'FieldGroups', 'FieldModifications', 'Fields', 'FullTextIndexes', 'Indexes', 'Mappings', 'PropertyModifications', 'RelationExtensions', 'RelationModifications', 'Relations'],
+};
+
 const FIELD: Shape = {
   what: 'field',
   title: 'Name',
@@ -293,7 +300,7 @@ const CLASS: Shape = { what: 'class', title: 'Name', properties: [name('class')]
 const METHOD: Shape = { what: 'method', title: 'Name', properties: [], lists: [], order: ['Name', 'Source'] };
 
 export const SHAPES: Record<string, Shape> = {
-  AxTable: TABLE, AxTableField: FIELD, AxTableFieldGroup: GROUP, AxTableFieldGroupField: FIELD_REFERENCE, AxTableIndex: INDEX, AxTableIndexField: FIELD_REFERENCE,
+  AxTable: TABLE, AxTableExtension: TABLE_EXTENSION, AxTableField: FIELD, AxTableFieldGroup: GROUP, AxTableFieldGroupField: FIELD_REFERENCE, AxTableIndex: INDEX, AxTableIndexField: FIELD_REFERENCE,
   AxTableRelation: RELATION, AxTableRelationConstraint: CONSTRAINT, AxTableDeleteAction: DELETE_ACTION, AxEdt: EDT, AxEdtTableReference: TABLE_REFERENCE, AxEdtArrayElement: ARRAY_ELEMENT,
   AxEnum: ENUM, AxEnumValue: ENUM_VALUE, AxClass: CLASS, Method: METHOD,
   ...FORM_SHAPES,

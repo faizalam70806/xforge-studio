@@ -21,7 +21,7 @@ const TEXT = `These files come from XFORGE Studio, a learning tool. It is not Mi
 Each .xml file has the form that Visual Studio writes for an object of Dynamics 365 F&O.
 
 To use them in F&O:
-1. Copy the folders AxClass, AxEdt, AxEnum, AxForm, AxMenuItemDisplay and AxTable into the folder of your own model.
+1. Copy the folders AxClass, AxEdt, AxEnum, AxForm, AxMenuItemDisplay, AxTable and AxTableExtension into the folder of your own model.
 2. In Visual Studio, refresh the models, add the objects to your project, build it and synchronize the database.
 
 To open them in XFORGE Studio again, choose File, Import, and take the whole .zip file.

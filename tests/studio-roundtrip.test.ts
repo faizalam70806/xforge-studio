@@ -18,7 +18,7 @@ function* paths(file: ObjectFile, path: Path = ''): Generator<Path> {
 }
 
 test('the number of files is what the commit has', { skip }, () => {
-  assert.deepEqual(Object.fromEntries(KINDS.map((kind) => [kind, files.filter((f) => f.path.includes(`/${kind}/`)).length])), { AxEnum: 39, AxEdt: 42, AxTable: 89, AxClass: 169, AxForm: 51, AxMenuItemDisplay: 51 });
+  assert.deepEqual(Object.fromEntries(KINDS.map((kind) => [kind, files.filter((f) => f.path.includes(`/${kind}/`)).length])), { AxEnum: 39, AxEdt: 42, AxTable: 89, AxClass: 169, AxForm: 51, AxMenuItemDisplay: 51, AxTableExtension: 6 });
 });
 
 test('every table, data type, enum and class is the same after reading and writing, byte for byte', { skip }, () => {
@@ -111,8 +111,8 @@ const REASONS = {
 test('an object that is made again from nothing is the same file as that of Visual Studio', { skip }, () => {
   const counts: Partial<Record<keyof typeof REASONS, number>> = {};
   let same = 0;
-  // A form has too many properties that Studio only keeps.
-  for (const { path, bytes } of files.filter((f) => !/\/Ax(Form|MenuItemDisplay)\//.test(f.path))) {
+  // Forms and extensions have too much that Studio only keeps.
+  for (const { path, bytes } of files.filter((f) => !/\/Ax(Form|MenuItemDisplay|TableExtension)\//.test(f.path))) {
     const from = read(bytes);
     const made = rebuild(from).xml;
     if (made === from.xml) {

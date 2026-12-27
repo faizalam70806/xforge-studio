@@ -11,6 +11,7 @@ import { decToText, type Dec } from '../engine/decimal.ts';
 import type { Value } from '../engine/runtime.ts';
 import { RESERVED } from '../engine/sql/parser.ts';
 import { DataTypes, tableFields, type Source } from './engine-files.ts';
+import { withExtensions } from './extensions.ts';
 import type { ObjectFile } from './object-file.ts';
 
 export interface Column {
@@ -204,7 +205,9 @@ export function rowsAfter({ kind, lost }: Plan, rows: StoredTable): StoredTable 
 }
 
 /** Everything that Synchronize would do now. Tables that are not in wanted stay as they are, except those that the solution does not have any more. */
-export function plansFor(schema: Schema, sources: Source[], wanted: Source[]): { plans: Plan[]; notes: string[]; same: number } {
+export function plansFor(schema: Schema, given: Source[], some: Source[]): { plans: Plan[]; notes: string[]; same: number } {
+  const { sources } = withExtensions(given);
+  const wanted = some.map((s) => sources.find((x) => x.id === s.id) ?? s);
   const types = new DataTypes(sources);
   const result: { plans: Plan[]; notes: string[]; same: number } = { plans: [], notes: [], same: 0 };
   const tables = new Set(sources.filter((s) => s.file.kind === 'AxTable').map((s) => s.name.toLowerCase()));
