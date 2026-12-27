@@ -47,6 +47,14 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 5. Queries, views, data entities, then roles, duties and privileges.
 6. Ten guided labs, from an empty solution to a small module, checked like the exercises.
 
+### Stage 2 is done when
+
+1. **Synchronize works from an empty database on.** The button, the menu Dynamics 365 and the menu of the project write the SQL to Output: CREATE TABLE with DATAAREAID, PARTITION, RECID and RECVERSION and the indexes, after a change of the design ALTER TABLE, after deleting a table DROP TABLE. A second run changes nothing. Rows that a unique index does not allow are an error that names them.
+2. **Start says which table is not synchronized** and why, and offers "Synchronize and start". Without a difference it starts as before.
+3. **Relations count.** validateField and validateWrite are false for a value that the related table does not have (Validate = Yes), also with fixed values and with RecId, and insert() alone does not check, as Microsoft's page says.
+4. **Delete actions count.** Restricted makes validateDelete false, Cascade deletes the related rows down to the last table, through their own delete methods, also with delete_from. The property On Delete of a relation and the node Delete Actions both work.
+5. **Build finds design errors** in relations and delete actions (table, field or type wrong or missing), and a click opens the node. All old tests pass, conformance stays at 743 right and 0 wrong, the playground does not get bigger, real XppTools files stay byte for byte, and it is looked at with mouse and keyboard, light and dark.
+
 ### Stage 1, checked
 
 - With the mouse, and again with the keyboard only, from an empty solution: the data type CustLoanId, the enum CustLoanStatus, the table CustLoanTable with four fields, a unique index and a relation, find and exist, and a class. Start shows the rows, and after a reload everything is still there.
