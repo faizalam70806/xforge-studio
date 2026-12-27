@@ -8,20 +8,26 @@ import { rowsTable, rowsText } from './rows-table.ts';
 
 export interface PanelHost {
   fileName(id: string): string;
-  goTo(file: string, line: number, col: number): void;
+  goTo(at: { file: string; line: number; col: number }): void;
   /** Solves a problem with the change that the compiler offers. */
   fix(d: Diagnostic, fix: Fix): void;
+  /** The tabs with their names, from the first to the last. */
+  names: Partial<Record<PanelView, string>>;
+  /** What to do when the Infolog has nothing to show yet. */
+  hint: string;
   /** The content of the views that other parts of the page fill. */
-  data: HTMLElement;
-  versions: HTMLElement;
-  debug: HTMLElement;
+  content: Partial<Record<PanelView, HTMLElement>>;
   /** A view comes to the front. */
   shown(view: PanelView): void;
 }
 
-export type PanelView = 'log' | 'errors' | 'debug' | 'data' | 'versions';
-/** "debug" is there only while there are variables to look at. */
-const VIEWS: PanelView[] = ['log', 'errors', 'debug', 'data', 'versions'];
+/** "debug" is there only while there are variables to look at. output is a view of Studio. */
+export type PanelView = 'output' | 'log' | 'errors' | 'debug' | 'data' | 'versions';
+
+/** An error in the design of a Studio object stands at a node and not in a line. */
+export interface PlacedError extends Diagnostic {
+  place?: string;
+}
 
 export function duration(ms: number): string {
   if (ms < 1) return 'less than 1 ms';
@@ -71,10 +77,11 @@ export function copyButton(label: string, title: string, text: () => string): HT
 export class Panel {
   readonly element: HTMLElement;
   private readonly host: PanelHost;
-  private readonly tabs: Record<PanelView, HTMLButtonElement>;
-  private readonly views: Record<PanelView, HTMLElement>;
+  private readonly names: PanelView[];
+  private readonly tabs = {} as Record<PanelView, HTMLButtonElement>;
+  private readonly views = {} as Record<PanelView, HTMLElement>;
   private readonly list = h('ol', { class: 'log' });
-  private readonly logEmpty = h('p', { class: 'panel-empty' }, 'Press Run to start the open file. What it says with info, warning and error appears here.');
+  private readonly logEmpty = h('p', { class: 'panel-empty' });
   private readonly badge = h('span', { class: 'count', hidden: true });
   private readonly dropped = h('p', { class: 'dropped', hidden: true });
 
@@ -82,28 +89,31 @@ export class Panel {
 
   constructor(host: PanelHost) {
     this.host = host;
-    this.tabs = { log: this.tab('log', 'Infolog'), errors: this.tab('errors', 'Error List'), debug: this.tab('debug', 'Variables'), data: this.tab('data', 'Data'), versions: this.tab('versions', 'Versions') };
+    this.names = Object.keys(host.names) as PanelView[];
+    this.logEmpty.textContent = host.hint;
+    for (const view of this.names) {
+      this.tabs[view] = this.tab(view, host.names[view]!);
+      this.views[view] = h('div', { class: 'panel-view', role: 'tabpanel', id: `view-${view}`, 'aria-labelledby': `tab-${view}`, tabindex: 0 }, host.content[view]);
+    }
     this.tabs.errors.append(this.badge);
-    const page = (view: PanelView, ...content: HTMLElement[]): HTMLElement =>
-      h('div', { class: 'panel-view', role: 'tabpanel', id: `view-${view}`, 'aria-labelledby': `tab-${view}`, tabindex: 0 }, ...content);
-    this.views = { log: page('log', this.logEmpty, this.list, this.dropped), errors: page('errors'), debug: page('debug', host.debug), data: page('data', host.data), versions: page('versions', host.versions) };
+    this.views.log.append(this.logEmpty, this.list, this.dropped);
     this.element = h(
       'section',
       { class: 'panel', 'aria-label': 'Results' },
       h(
         'div',
         { class: 'panel-head' },
-        h('div', { class: 'panel-tabs', role: 'tablist', 'aria-label': 'Results' }, ...VIEWS.map((v) => this.tabs[v])),
+        h('div', { class: 'panel-tabs', role: 'tablist', 'aria-label': 'Results' }, ...this.names.map((v) => this.tabs[v])),
         h('button', { type: 'button', class: 'clear', onclick: () => this.clear() }, 'Clear'),
       ),
-      ...VIEWS.map((v) => this.views[v]),
+      ...this.names.map((v) => this.views[v]),
     );
     this.showErrors([]);
     this.tabs.debug.hidden = true;
     this.show('log', true);
     // The number of errors makes its tab wider, and the font comes a little later than the page.
     const watch = new ResizeObserver(() => this.slide());
-    for (const v of VIEWS) watch.observe(this.tabs[v]);
+    for (const v of this.names) watch.observe(this.tabs[v]);
   }
 
   private tab(view: PanelView, label: string): HTMLButtonElement {
@@ -114,7 +124,7 @@ export class Panel {
         onclick: () => this.show(view),
         onkeydown: (e: KeyboardEvent) => {
           if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-          const views = VIEWS.filter((v) => !this.tabs[v].hidden);
+          const views = this.names.filter((v) => !this.tabs[v].hidden);
           const other = views[(views.indexOf(view) + (e.key === 'ArrowLeft' ? -1 : 1) + views.length) % views.length];
           this.show(other);
           this.tabs[other].focus();
@@ -133,7 +143,7 @@ export class Panel {
   }
 
   show(view: PanelView, silent = false): void {
-    for (const name of VIEWS) {
+    for (const name of this.names) {
       this.tabs[name].setAttribute('aria-selected', String(name === view));
       this.tabs[name].tabIndex = name === view ? 0 : -1;
       this.views[name].hidden = name !== view;
@@ -170,7 +180,7 @@ export class Panel {
     const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
     while (this.list.childElementCount > keep) this.list.lastElementChild!.remove();
     this.count = keep;
-    const lines = items.map((item) => this.entry(item, item.at && this.place(item.at.file, item.at.line, item.at.col)));
+    const lines = items.map((item) => this.entry(item, item.at && this.place(item.at)));
     // A few lines are printed one after the other. A thousand are simply there.
     if (lines.length <= 24) lines.forEach((line, i) => (line.classList.add('fresh'), (line.style.animationDelay = `${i * 14}ms`)));
     this.list.append(...lines);
@@ -183,11 +193,11 @@ export class Panel {
     return logEntry(item, ++this.count, place);
   }
 
-  private place(file: string, line: number, col: number): HTMLElement {
+  private place(at: { file: string; line: number; col: number }): HTMLElement {
     return h(
       'button',
-      { type: 'button', class: 'place', onclick: () => this.host.goTo(file, line, col) },
-      `${this.host.fileName(file)}, line ${line}`,
+      { type: 'button', class: 'place', onclick: () => this.host.goTo(at) },
+      `${this.host.fileName(at.file)}, line ${at.line}`,
     );
   }
 
@@ -196,7 +206,7 @@ export class Panel {
     const { log } = this.views;
     if (outcome.kind === 'failed') {
       const { failure } = outcome;
-      this.list.append(this.entry({ level: 'error', text: failure.message }, this.place(failure.file, failure.line, failure.col)));
+      this.list.append(this.entry({ level: 'error', text: failure.message }, this.place(failure)));
     }
     let text: string;
     switch (outcome.kind) {
@@ -250,7 +260,7 @@ export class Panel {
 
   // ---- Error List
 
-  showErrors(diagnostics: Diagnostic[]): void {
+  showErrors(diagnostics: PlacedError[]): void {
     const count = String(diagnostics.length);
     this.badge.hidden = diagnostics.length === 0;
     if (this.badge.textContent !== count) {
@@ -272,11 +282,11 @@ export class Panel {
             {},
             h(
               'button',
-              { type: 'button', class: 'error', onclick: () => this.host.goTo(d.file, d.line, d.col) },
+              { type: 'button', class: 'error', onclick: () => this.host.goTo(d) },
               h('span', { class: `entry-kind ${d.code === 'unsupported' ? 'later' : ''}` }, icon(d.code === 'unsupported' ? 'warning' : 'error')),
               h('span', { class: 'entry-text' }, d.message),
               h('span', { class: 'error-file' }, this.host.fileName(d.file)),
-              h('span', { class: 'error-place' }, `Line ${d.line}, column ${d.col}`),
+              h('span', { class: 'error-place' }, d.place ?? `Line ${d.line}, column ${d.col}`),
             ),
             d.fixes && h('button', { type: 'button', class: 'key small fix', title: 'Let the playground change the code', onclick: () => this.host.fix(d, d.fixes![0]) }, icon('wand'), d.fixes[0].title),
           ),

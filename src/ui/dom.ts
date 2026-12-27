@@ -1,5 +1,7 @@
 // Small helpers to build the page without a framework.
 
+export const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
 type Child = Node | string | undefined | false;
 type Props = Record<string, unknown>;
 

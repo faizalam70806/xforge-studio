@@ -19,7 +19,7 @@ import { ProjectRows } from './store/rows.ts';
 import { MAX_OUTPUT, shortened, Versions, type Version } from './store/versions.ts';
 import { hasClass, hasDesign, isFile, renameClass, Workspace, type FileKind, type Item, type ItemKind } from './store/workspace.ts';
 import { DataView } from './ui/data-view.ts';
-import { addTaps, h, icon, iconButton, press, slidePlate, splitter, tap } from './ui/dom.ts';
+import { addTaps, h, icon, iconButton, isMac, press, slidePlate, splitter, tap } from './ui/dom.ts';
 import { onInstallable, startOffline } from './offline/page.ts';
 import { createEditor, isMobileBrowser, languageOf, type CodeEditor } from './ui/editor.ts';
 import { EnumEditor } from './ui/enum-editor.ts';
@@ -37,7 +37,8 @@ import { designLines, TableCodeEditor, TableEditor, type TableChoice } from './u
 import { TaskView } from './ui/task-view.ts';
 import { list, Transfer } from './ui/transfer.ts';
 import { timeOf, versionContent, VersionList, type VersionPart } from './ui/versions-view.ts';
-import { loadView, saveView, type Theme, type ViewState } from './ui/view-state.ts';
+import { THEMES, Themes } from './ui/theme.ts';
+import { loadView, saveView, type ViewState } from './ui/view-state.ts';
 import { Language, Runner } from './worker/client.ts';
 import type { LogItem, Outcome } from './worker/protocol.ts';
 
@@ -45,10 +46,8 @@ import type { LogItem, Outcome } from './worker/protocol.ts';
 type RunMode = 'usual' | 'step' | 'plain';
 
 const CHECK_DELAY = 250;
-const THEMES: { theme: Theme; name: string; sign: 'sun' | 'moon' | 'flame' | 'anchor' }[] = [
-  { theme: 'light', name: 'White', sign: 'sun' }, { theme: 'dark', name: 'Dark', sign: 'moon' }, { theme: 'red', name: 'Red', sign: 'flame' }, { theme: 'navy', name: 'Navy', sign: 'anchor' },
-];
-const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+/** The tabs under the editor. */
+const VIEWS = { log: 'Infolog', errors: 'Error List', debug: 'Variables', data: 'Data', versions: 'Versions' };
 
 export class App {
   private readonly workspace: Workspace;
@@ -57,7 +56,7 @@ export class App {
   private readonly expanded = new Set(this.view.expanded);
   private readonly language = new Language();
   private readonly runner = new Runner();
-  private readonly dark = matchMedia('(prefers-color-scheme: dark)');
+  private readonly themes = new Themes(this.view, () => this.storeView(), (theme) => this.codeEditor?.setTheme(theme));
 
   private codeEditor: CodeEditor | undefined;
   private readonly enumEditor: CodeEditor = new EnumEditor({
@@ -123,9 +122,6 @@ export class App {
   private readonly runWord = h('span', {}, 'Run');
   private readonly stepButton: HTMLButtonElement;
   private readonly stopButton: HTMLButtonElement;
-  private readonly themeChoice: HTMLElement;
-  /** A phone has no room for the choice. There, one button goes from theme to theme. */
-  private readonly nextTheme: HTMLButtonElement;
   private readonly root: HTMLElement;
   private readonly statusText = h('span', { class: 'status-text', role: 'status' }, 'Ready');
   private readonly cursorText = h('span', { class: 'status-cursor' });
@@ -269,12 +265,12 @@ export class App {
       resumed: () => this.setRunning(true),
     });
     this.panel = new Panel({
-      debug: this.debug.view.element,
-      data: this.dataView.element,
-      versions: this.versionList.element,
+      names: VIEWS,
+      hint: 'Press Run to start the open file. What it says with info, warning and error appears here.',
+      content: { debug: this.debug.view.element, data: this.dataView.element, versions: this.versionList.element },
       shown: () => this.refreshPanel(),
       fileName: (id) => workspace.get(id)?.name ?? 'a deleted file',
-      goTo: (file, line, col) => this.goTo(file, line, col),
+      goTo: ({ file, line, col }) => this.goTo(file, line, col),
       fix: (d, fix) => this.fix(d, fix),
     });
 
@@ -282,12 +278,8 @@ export class App {
     this.runButton = h('button', { type: 'button', class: 'key run', title: `Run the open file (F5 or ${isMac ? '⌘' : 'Ctrl'}+Enter)`, onclick: () => this.run() }, icon('play'), this.runWord, h('kbd', {}, 'F5'));
     this.stepButton = h('button', { type: 'button', class: 'key step', title: 'Run step by step (F10)', 'aria-label': 'Run step by step', onclick: () => this.step('over') }, icon('over'));
     this.stopButton = h('button', { type: 'button', class: 'key stop', title: 'Stop the program (Shift+F5)', 'aria-label': 'Stop', disabled: true, onclick: () => this.runner.stop() }, icon('stop'));
-    this.themeChoice = h('div', { class: 'themes', role: 'radiogroup', 'aria-label': 'Theme' }, ...THEMES.map(({ theme, name }) =>
-      h('label', { title: `${name} theme`, 'data-choice': theme }, h('input', { type: 'radio', name: 'theme', value: theme, 'aria-label': name, onchange: () => this.useTheme(theme) }), h('span', {}))));
-    this.nextTheme = h('button', { type: 'button', class: 'next-theme', onclick: () => this.useTheme(this.themeAfter) }, h('span', {}));
     this.build();
-    this.applyTheme();
-    this.dark.addEventListener('change', () => this.applyTheme());
+    this.themes.apply();
 
     workspace.onChange((change, remote) => {
       if (!remote) this.saver?.add(change);
@@ -345,7 +337,7 @@ export class App {
           logo(),
         ),
         h('button', { type: 'button', class: 'finder', 'aria-label': 'Find a file or a command', onclick: () => this.find() }, icon('search'), h('span', {}, 'Find a file or a command'), h('kbd', {}, isMac ? '⌘P' : 'Ctrl P')),
-        h('div', { class: 'header-end' }, this.themeChoice, this.nextTheme, h('div', { class: 'keys' }, this.buildButton, this.stopButton, this.stepButton, this.runButton)),
+        h('div', { class: 'header-end' }, this.themes.choice, this.themes.next, h('div', { class: 'keys' }, this.buildButton, this.stopButton, this.stepButton, this.runButton)),
       ),
       this.explorer.element,
       splitter({ label: 'Width of the file list', direction: 'vertical', get: () => view.sidebar, set: setSidebar, sign: 1 }),
@@ -404,7 +396,7 @@ export class App {
     });
     this.tableCode = new TableCodeEditor(this.codeEditor);
     this.editorHost.append(this.codeEditor.element);
-    this.applyTheme();
+    this.themes.apply();
     this.showActive();
     void this.check();
   }
@@ -1151,7 +1143,6 @@ export class App {
     const ctrl = isMac ? '⌘' : 'Ctrl+';
     const project = this.ownProject;
     const fresh = (label: string, kind: ItemKind): PaletteItem => ({ label, icon: kind, run: () => this.explorer.startCreate(kind) });
-    const views: [PanelView, string][] = [['log', 'Infolog'], ['errors', 'Error List'], ['data', 'Data'], ['versions', 'Versions']];
     return [
       { label: 'Run the open file', icon: 'play', keys: 'F5', run: () => this.run() },
       { label: 'Stop the program', icon: 'stop', keys: 'Shift+F5', run: () => this.runner.stop() },
@@ -1172,8 +1163,8 @@ export class App {
       ...(project ? [{ label: `Copy a link to the project ${project.name}`, icon: 'link', run: () => void this.links.shareProject(project.id) } as const] : []),
       ...(this.install ? [{ label: 'Install XFORGE++ as an app', icon: 'download', run: this.install } as const] : []),
       { label: 'Save now', icon: 'check', keys: `${ctrl}S`, run: () => void this.saveNow() },
-      ...views.map(([view, name]): PaletteItem => ({ label: `Show ${name}`, icon: 'table', run: () => this.panel.show(view) })),
-      ...THEMES.filter(({ theme }) => theme !== this.theme).map(({ theme, name, sign }): PaletteItem => ({ label: `Use the ${name.toLowerCase()} theme`, icon: sign, run: () => this.useTheme(theme) })),
+      ...Object.entries(VIEWS).filter(([view]) => view !== 'debug').map(([view, name]): PaletteItem => ({ label: `Show ${name}`, icon: 'table', run: () => this.panel.show(view as PanelView) })),
+      ...THEMES.filter(({ theme }) => theme !== this.themes.theme).map(({ theme, name, sign }): PaletteItem => ({ label: `Use the ${name.toLowerCase()} theme`, icon: sign, run: () => this.themes.use(theme) })),
       ...(this.view.active ? [{ label: 'Close the open file', icon: 'close', run: () => this.closeTab(this.view.active!) } as const] : []),
     ];
   }
@@ -1213,36 +1204,5 @@ export class App {
     this.savedText.title = project ? title : '';
     this.savedText.disabled = !project;
     this.savedText.classList.toggle('problem', folder ? folder.status !== 'connected' : problem !== undefined);
-  }
-
-  private get theme(): Theme {
-    if (this.view.theme !== 'system') return this.view.theme;
-    return this.dark.matches ? 'dark' : 'light';
-  }
-
-  private get themeAfter(): Theme {
-    return THEMES[(THEMES.findIndex(({ theme }) => theme === this.theme) + 1) % THEMES.length].theme;
-  }
-
-  private useTheme(theme: Theme): void {
-    this.view.theme = theme;
-    this.storeView();
-    this.applyTheme();
-  }
-
-  private applyTheme(): void {
-    const { theme } = this;
-    const page = document.documentElement;
-    // All colours change at once, also those that fade when the mouse is on them.
-    page.classList.add('no-fade');
-    page.dataset.theme = theme;
-    setTimeout(() => page.classList.remove('no-fade'), 60);
-    for (const input of this.themeChoice.querySelectorAll('input')) input.checked = input.value === theme;
-    const nameOf = (one: Theme): string => THEMES.find((t) => t.theme === one)!.name.toLowerCase();
-    this.nextTheme.dataset.choice = theme;
-    this.nextTheme.title = this.nextTheme.ariaLabel = `Change from the ${nameOf(theme)} to the ${nameOf(this.themeAfter)} theme`;
-    // The browser of a phone paints its own bar in this colour.
-    document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = getComputedStyle(page).getPropertyValue('--body').trim();
-    this.codeEditor?.setTheme(theme);
   }
 }

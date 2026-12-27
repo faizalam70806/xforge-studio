@@ -18,20 +18,24 @@ export interface ViewState {
 const KEY = 'xpp-playground.view';
 const FIRST: ViewState = { tabs: [], expanded: [], sidebar: 264, panel: 240, breaks: {}, theme: 'system' };
 
-export function loadView(): ViewState {
+/** Studio keeps the look of its page in the same way, under another key. */
+export function load<T extends object>(key: string, first: T): T {
   try {
-    return { ...FIRST, ...(JSON.parse(sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY) ?? '{}') as Partial<ViewState>) };
+    return { ...first, ...(JSON.parse(sessionStorage.getItem(key) ?? localStorage.getItem(key) ?? '{}') as Partial<T>) };
   } catch {
-    return { ...FIRST };
+    return { ...first };
   }
 }
 
-export function saveView(view: ViewState): void {
+export function save(key: string, state: object): void {
   try {
-    const text = JSON.stringify(view);
-    sessionStorage.setItem(KEY, text);
-    localStorage.setItem(KEY, text);
+    const text = JSON.stringify(state);
+    sessionStorage.setItem(key, text);
+    localStorage.setItem(key, text);
   } catch {
     // Without storage the page starts with its standard look next time.
   }
 }
+
+export const loadView = (): ViewState => load(KEY, FIRST);
+export const saveView = (view: ViewState): void => save(KEY, view);
