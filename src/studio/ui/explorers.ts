@@ -73,7 +73,7 @@ export class SolutionExplorer {
         errors: host.expanded.has(project.id) ? 0 : objects.reduce((n, o) => n + host.errors(o.id), 0),
         children: () => [
           {
-            id: `${project.id}/references`, text: 'References', icon: 'book', title: 'What the project can use without having it',
+            id: `reference:${project.id}/References`, text: 'References', icon: 'book', title: 'What the project can use without having it',
             children: () => ['Practice tables', 'Data types and enums of the system', 'Classes of the system'].map((text) => ({ id: `reference:${project.id}/${text}`, text, icon: 'files' })),
           },
           ...objects.map((o): TreeNode => ({ id: o.id, text: o.name, icon: OBJECT_ICONS[o.kind], errors: host.errors(o.id), isStrong: project.startup === o.id, title: project.startup === o.id ? 'Start runs this one' : undefined })),

@@ -63,12 +63,12 @@ export function projectSheet(solution: Solution, project: Project, set: (values:
   };
 }
 
-/** Something that comes with XFORGE and has no design to open. The id is its name, with its kind in front. */
+/** Something that has no design to open, such as a class of the system. The id is its name, with its kind in front. */
 export function systemSheet(id: string): PropertySheet {
   const [, kind, name] = /^(?:(\w+):)?(?:.*\/)?(.*)$/.exec(id)!;
   const row = (title: string, value: string, help: string): PropertyRow => ({ tag: title, name: title, value, help, isReadOnly: true });
   const rows = [row('Name', name, 'The name, as the code writes it.')];
-  let what = 'comes with XFORGE';
+  let what = 'folder';
   if (kind === 'enum' && ENUMS.includes(name)) {
     what = 'base enum';
     rows.push(row('Elements', enumElements(name).join(', '), `The elements of the enum, such as ${name}::${enumElements(name)[0]}.`));
@@ -80,8 +80,8 @@ export function systemSheet(id: string): PropertySheet {
     what = 'class of the system';
     rows[0].help = 'Your code can use this class. Type its name in the code editor to see its methods.';
   } else if (kind === 'reference') {
-    what = 'reference';
+    what = 'comes with XFORGE';
     rows[0].help = 'What the project can use without having it. The Application Explorer shows what is in it.';
-  }
+  } else rows[0].help = 'All objects of this kind: your own ones, in bold, and those that come with XFORGE.';
   return { id, title: name, what, rows, set: () => undefined };
 }
