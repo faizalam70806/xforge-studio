@@ -18,6 +18,7 @@ import { logo } from '../ui/logo.ts';
 import { showReport, showToast, type MenuEntry } from '../ui/overlay.ts';
 import { showPalette, type PaletteItem } from '../ui/palette.ts';
 import { duration, Panel, type PanelView } from '../ui/panel.ts';
+import { FormWindows } from '../ui/form-window.ts';
 import { askQuestion } from '../ui/question.ts';
 import { THEMES, Themes } from '../ui/theme.ts';
 import { Language, Runner } from '../worker/client.ts';
@@ -26,9 +27,10 @@ import { count, exportSolution, fromPlayground, ImportProblem, importSolution, t
 import { SolutionDatabase, type Change } from './database.ts';
 import { StudioDatabase } from './db.ts';
 import { setProperty, titleOf } from './design.ts';
-import { DataTypes, engineFiles, problemsOf, type EngineFiles, type Problem, type Source } from './engine-files.ts';
+import { DataTypes, engineFiles, problemsOf, tableFields, type EngineFiles, type Problem, type Source } from './engine-files.ts';
 import { ITEMS } from './items.ts';
 import { knownTables, selectClass } from './joins.ts';
+import type { FormSource, Pattern } from './form-patterns.ts';
 import { DesignProblem, ObjectFile, type Path } from './object-file.ts';
 import { SCHEMA, SchemaFiles } from './schema.ts';
 import { nodeSheet, projectSheet, solutionSheet, systemSheet } from './sheets.ts';
@@ -112,6 +114,7 @@ export class Studio {
   private readonly tabBar = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Open objects' });
   private readonly editorHost = h('div', { class: 'editor-host' });
   private readonly start = h('div', { class: 'editor-empty' });
+  private readonly windows = new FormWindows();
   private readonly startWord = h('span', {}, 'Start');
   private readonly buildButton = h('button', { type: 'button', class: 'key build', title: `Build the solution (${ctrl}Shift+B)`, onclick: () => void this.build() }, icon('build'), 'Build');
   private readonly syncButton = h('button', { type: 'button', class: 'key sync', title: 'Synchronize the tables of the solution with the database', onclick: () => void this.synchronize() }, icon('sync'), h('span', {}, 'Synchronize'));
@@ -260,7 +263,7 @@ export class Studio {
       h('footer', {}, this.statusText, this.cursorText, h('span', { class: 'legal' }, 'A learning tool, not Microsoft\'s compiler, and not affiliated with Microsoft.'), this.savedText),
       this.partTabs,
     );
-    this.editorHost.append(this.start, this.debug.bar);
+    this.editorHost.append(this.start, this.debug.bar, ...this.windows.parts);
     new ResizeObserver(() => this.keepTab()).observe(this.tabBar);
     this.showPart('solution');
     draw();
@@ -650,6 +653,31 @@ export class Studio {
     });
   }
 
+  /** A form over a table, with a menu item that opens it. */
+  private newFormFor(table: StoredObject, pattern: Pattern): void {
+    const solution = this.solution!;
+    this.attempt(() => {
+      const file = solution.file(table.id)!;
+      const types = new DataTypes(solution.sources);
+      const fields = tableFields(table.id, file, types).flatMap(({ name, type }): FormSource['fields'] => {
+        const path = file.list('', 'Fields').find((p) => file.value(p, 'Name') === name);
+        const kind = path && file.typeOf(path).replace('AxTableField', '');
+        const isCheck = /\bNoYes$/i.test(types.of(type)?.type ?? type);
+        const control = { String: 'String', Int: 'Integer', Int64: 'Int64', Real: 'Real', Date: 'Date', UtcDateTime: 'DateTime', Enum: isCheck ? 'CheckBox' : 'ComboBox' }[kind ?? ''];
+        return control ? [{ name, kind: control }] : [];
+      });
+      let name = `${table.name}Form`;
+      for (let n = 2; solution.find(name); n++) name = `${table.name}Form${n}`;
+      const caption = file.value('', 'Label') || table.name;
+      const form = solution.add(table.project, ObjectFile.create('AxForm', name, { type: pattern, source: { table: table.name, caption, fields } }));
+      const item = ObjectFile.create('AxMenuItemDisplay', name);
+      item.set('', 'Label', caption);
+      item.set('', 'Object', name);
+      solution.add(table.project, item);
+      this.openObject(form);
+    });
+  }
+
   private newProject(): void {
     askForm({
       title: 'Add new project',
@@ -874,7 +902,7 @@ export class Studio {
           type: 'button', role: 'tab', 'aria-selected': String(isActive), tabindex: isActive ? 0 : -1,
           onclick: () => this.showTab(tab),
           onkeydown: (e: KeyboardEvent) => this.tabKey(e, tab),
-        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : 'type'), name),
+        }, icon(tab === SCHEMA_TAB ? 'search' : part === 'code' ? 'class' : file?.kind === 'AxTable' ? 'table' : file?.kind === 'AxEnum' ? 'enum' : file?.kind === 'AxForm' ? 'form' : file?.kind === 'AxMenuItemDisplay' ? 'link' : 'type'), name),
         iconButton('close', `Close ${name}`, () => this.closeTab(tab)),
       );
     }));
@@ -1167,6 +1195,7 @@ export class Studio {
   // ---- Start
 
   private isRunnable(object: StoredObject | undefined): boolean {
+    if (object?.kind === 'AxForm' || object?.kind === 'AxMenuItemDisplay') return true;
     if (object?.kind !== 'AxClass') return false;
     return this.solution!.file(object.id)!.methodNames.some((n) => n.toLowerCase() === 'main') || /\bextends\s+SysTestCase\b/i.test(this.codeOf(object.id));
   }
@@ -1180,8 +1209,10 @@ export class Studio {
     if (chosen) return chosen;
     const open = solution.get(this.active?.id);
     if (open?.project === project.id && this.isRunnable(open)) return open;
+    // A form can start too, but a class with main is what a project usually starts with.
     const all = solution.of(project.id).filter((o) => this.isRunnable(o));
-    return all.length === 1 ? all[0] : undefined;
+    const classes = all.filter((o) => o.kind === 'AxClass');
+    return [classes, all].find((list) => list.length === 1)?.[0];
   }
 
   private showTarget(): void {
@@ -1207,7 +1238,7 @@ export class Studio {
       this.panel.start();
       this.showPart('results');
       const can = solution.of(solution.info.startup).filter((o) => this.isRunnable(o));
-      return this.panel.finish({ kind: 'nothing', reason: can.length ? `Choose what to start: right click ${can[0].name} or another class in the Solution Explorer, and then Set as startup object` : 'There is nothing to start yet. Add a Runnable Class (Job): it has a main method' });
+      return this.panel.finish({ kind: 'nothing', reason: can.length ? `Choose what to start: right click ${can[0].name} or another one in the Solution Explorer, and then Set as startup object` : 'There is nothing to start yet. Add a Runnable Class (Job): it has a main method' });
     }
     this.isStarting = true;
     void this.saver?.flush();
@@ -1227,7 +1258,13 @@ export class Studio {
     this.showPart('results');
     this.output.line(`Start ${target.name}`, 'head');
     this.setRunning(true);
-    void this.startRun(solution, target.id, mode);
+    void this.startRun(solution, this.behind(target), mode);
+  }
+
+  /** A menu item stands for the form or class that it opens. */
+  private behind(target: StoredObject): string {
+    const object = target.kind === 'AxMenuItemDisplay' ? this.solution!.file(target.id)!.value('', 'Object') : '';
+    return (object && this.solution!.find(object)?.id) || target.id;
   }
 
   private async startRun(solution: Solution, id: string, mode: RunMode): Promise<void> {
@@ -1238,9 +1275,8 @@ export class Studio {
     this.isStarting = false;
     this.runner.run(files, id, data, {
       log: (update) => this.panel.log(update),
-      // A form cannot be here before Studio has forms.
-      ask: (question, stopped) => (question.kind === 'form' ? Promise.resolve(undefined) : askQuestion(question, stopped)),
-      paused: (stop) => this.paused(stop),
+      ask: (question, stopped) => (question.kind === 'form' ? this.windows.show(question, stopped) : askQuestion(question, stopped)),
+      paused: (stop) => (this.windows.hide(), this.paused(stop)),
       finished: (outcome, changes) => void this.finished(solution.info.id, outcome, changes),
     }, mode === 'step' || breaks.length ? { step: mode === 'step', breaks } : undefined);
   }
@@ -1266,6 +1302,7 @@ export class Studio {
   }
 
   private async finished(solution: string, outcome: Outcome, changes?: StoredData): Promise<void> {
+    this.windows.clear();
     const stopHadFocus = document.activeElement === this.stopButton;
     this.setRunning(false);
     if (stopHadFocus) this.startButton.focus();
@@ -1434,6 +1471,7 @@ export class Studio {
       ...(kind === 'AxClass' ? [] : [{ label: 'Open the designer', icon: 'table', keys: 'Enter', run: () => this.openDesign(id) } as const]),
       ...(this.fileOf(id)?.hasCode ? [{ label: 'View code', icon: 'class', keys: kind === 'AxClass' ? 'Enter' : 'F7', run: () => this.openCode(id) } as const] : []),
       ...(kind === 'AxTable' && this.ownTables().includes(object.name) ? [{ label: 'Show the rows', icon: 'view', run: () => this.showData(object.name) } as const, { label: 'Delete all rows', run: () => void this.emptyTable(object.name) }] : []),
+      ...(kind === 'AxTable' ? [{ label: 'New form: Simple List', icon: 'form', isApart: true, run: () => this.newFormFor(object, 'SimpleList') } as const, { label: 'New form: Details Master', icon: 'form', run: () => this.newFormFor(object, 'DetailsMaster') } as const] : []),
       ...(kind === 'AxTable' ? [{ label: 'Show in the schema explorer', icon: 'search', run: () => this.openSchema({ view: 'table', name: object.name }) } as const] : []),
       ...(this.isRunnable(object) ? [
         isStartup ? { label: 'Do not start with this one', isApart: true, run: () => this.solution!.setProject(project, { startup: undefined }) }

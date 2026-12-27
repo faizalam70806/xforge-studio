@@ -125,20 +125,22 @@ export class Solution {
   }
 
   find(name: string): StoredObject | undefined {
-    return [...this.objects.values()].find((o) => o.kind !== 'File' && o.name.toLowerCase() === name.toLowerCase());
+    // The code has no word for a menu item alone, so one can have the name of its form.
+    return [...this.objects.values()].find((o) => o.kind !== 'File' && o.kind !== 'AxMenuItemDisplay' && o.name.toLowerCase() === name.toLowerCase());
   }
 
   /** Code calls all objects by their names, so each name can be there only once. */
-  demandFree(name: string, except?: string): void {
-    const same = this.find(name);
+  demandFree(name: string, kind: ObjectKind | 'File', except?: string): void {
+    const isMenuItem = kind === 'AxMenuItemDisplay';
+    const same = isMenuItem ? [...this.objects.values()].find((o) => o.kind === kind && o.name.toLowerCase() === name.toLowerCase()) : this.find(name);
     if (same && same.id !== except) throw new DesignProblem(`The solution has an object with the name ${same.name} already.`);
-    if (practiceNames.has(name.toLowerCase())) throw new DesignProblem(`${name} comes with XFORGE. Choose another name.`);
+    if (!isMenuItem && practiceNames.has(name.toLowerCase())) throw new DesignProblem(`${name} comes with XFORGE. Choose another name.`);
   }
 
   // ---- changing
 
   add(project: string, file: ObjectFile): StoredObject {
-    this.demandFree(file.name);
+    this.demandFree(file.name, file.kind);
     const after: StoredObject = { id: newId(), solution: this.info.id, project, kind: file.kind, name: file.name, xml: file.xml };
     this.apply({ changes: [{ after }] });
     return after;
@@ -169,7 +171,7 @@ export class Solution {
   rename(id: string, name: string): void {
     const before = this.objects.get(id)!;
     if (name === before.name) return;
-    this.demandFree(name, id);
+    this.demandFree(name, before.kind, id);
     const file = ObjectFile.read(before.xml)!;
     file.rename(name);
     const { path: _, draft, ...rest } = before;

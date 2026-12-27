@@ -1,6 +1,7 @@
 // What the window shows about an object: the nodes of its design, and the properties of one node.
 
 import { EVENTS } from '../engine/system/handlers.ts';
+import { controlName } from './form-shapes.ts';
 import { codeType, type DataTypes, type Problem } from './engine-files.ts';
 import { listOf, parentOf, pathOf, type ObjectFile, type Path } from './object-file.ts';
 import { spaced, type Input, type Property } from './shapes.ts';
@@ -33,7 +34,7 @@ const KINDS: Record<string, string> = {
   AxTableRelationConstraintField: 'Normal', AxTableRelationConstraintFixed: 'Fixed', AxTableRelationConstraintRelatedFixed: 'Related Fixed',
 };
 /** AxTableFieldString: String. */
-export const kindName = (type: string): string => KINDS[type] ?? type.replace(/^AxEdt|^AxTableField/, '');
+export const kindName = (type: string): string => KINDS[type] ?? (type.startsWith('AxForm') ? controlName(type) : undefined) ?? type.replace(/^AxEdt|^AxTableField/, '');
 
 /** What stands behind the name of an entry. */
 function noteOf(file: ObjectFile, path: Path): string {
@@ -48,6 +49,12 @@ function noteOf(file: ObjectFile, path: Path): string {
       return value('RelatedTable') !== value('Name') ? value('RelatedTable') : '';
     case 'DeleteActions':
       return [value('Table') !== value('Name') && value('Table'), value('DeleteAction')].filter(Boolean).join(', ');
+    case 'DataSources':
+      return value('Table') !== value('Name') ? value('Table') : '';
+    case 'Controls':
+      return [kindName(file.typeOf(path)), value('DataField') || value('DataMethod') || value('MenuItemName') || (/^(TabPage|Group)$/.test(kindName(file.typeOf(path)).replace(' ', '')) && value('Caption'))].filter(Boolean).join(', ');
+    case 'Design':
+      return value('Pattern');
     case 'EnumValues':
       return value('Value');
     default:
@@ -63,6 +70,7 @@ export function titleOf(file: ObjectFile, path: Path): string {
     const other = value('RelatedField') ? `${file.value(parentOf(path), 'RelatedTable') || '?'}.${value('RelatedField')}` : value('ValueStr') || value('Value');
     return own || other ? `${own || '?'} == ${other || '?'}` : 'New condition';
   }
+  if (listOf(path) === 'Design') return 'Design';
   if (listOf(path) === 'TableReferences') return value('Table') || value('RelatedField') ? `${value('Table') || '?'}.${value('RelatedField') || '?'}` : 'New table reference';
   const { title, what } = file.shapeOf(path)!;
   return value(title) || `New ${what}`;
@@ -80,13 +88,13 @@ export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode
     const [first] = shape.lists;
     return {
       key: path, path, text: titleOf(file, path), note: noteOf(file, path), errors: errorsIn(path),
-      children: !first ? undefined : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => list(path, l.tag, l.title, l.help)),
+      children: !first ? undefined : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' ? { ...entry(pathOf('', 'Design', 0)), help: l.help } : list(path, l.tag, l.title, l.help))),
     };
   };
   const root = entry('');
   root.note = file.kind === 'AxEdt' ? kindName(file.typeOf('')) : undefined;
   if (file.hasCode) {
-    const methods = file.methodNames.map((name, i): DesignNode => ({ key: pathOf('', 'Methods', i), text: name, path: pathOf('', 'Methods', i), method: name, errors: 0 }));
+    const methods = file.methodNames.map((name, i): DesignNode => ({ key: pathOf('', 'Methods', i), text: name, path: pathOf('', 'Methods', i), method: name, errors: 0 })).filter((m) => file.kind !== 'AxForm' || m.text !== 'classDeclaration');
     root.children = [...(root.children ?? []), { key: '#Methods', text: 'Methods', help: 'The methods of the object. Their code is in the code editor.', list: { path: '', tag: 'Methods' }, errors: 0, children: methods }];
   }
   if (file.kind === 'AxTable') {
@@ -148,6 +156,13 @@ export function choicesOf(solution: Solution | undefined, types: DataTypes, file
     enum: () => ({ values: byName([...own(solution, 'AxEnum'), ...ENUMS]), isOpen: true }),
     table: () => ({ values: byName([...own(solution, 'AxTable'), ...TABLES]), isOpen: true }),
     field: () => ({ values: ['', ...fieldsOf(solution, file), ...(tag === 'DataField' || tag === 'Field' ? SYSTEM_FIELD_NAMES : [])] }),
+    dataSource: () => ({ values: ['', ...file.sourceNames] }),
+    dataField: () => {
+      const source = file.list('', 'DataSources').find((p) => file.value(p, 'Name').toLowerCase() === file.value(path, 'DataSource').toLowerCase());
+      return { values: ['', ...fieldsOf(solution, source === undefined ? undefined : tableNamed(solution, file.value(source, 'Table'))), ...(source ? SYSTEM_FIELD_NAMES : [])] };
+    },
+    form: () => ({ values: byName(['', ...own(solution, /^class$/i.test(file.value(path, 'ObjectType')) ? 'AxClass' : 'AxForm')]), isOpen: true }),
+    menuItem: () => ({ values: byName(['', ...own(solution, 'AxMenuItemDisplay')]), isOpen: true }),
     index: () => ({ values: ['', ...file.list('', 'Indexes').map((p) => file.value(p, 'Name'))] }),
     relatedField: () => ({ values: ['', ...fieldsOf(solution, related()), ...(related() ? SYSTEM_FIELD_NAMES : [])] }),
     relationToThis: () => ({ values: ['', ...(related()?.list('', 'Relations').filter((p) => related()!.value(p, 'RelatedTable').toLowerCase() === file.name.toLowerCase()).map((p) => related()!.value(p, 'Name')) ?? [])] }),
@@ -168,7 +183,13 @@ export function setProperty(file: ObjectFile, path: Path, tag: string, value: st
   // The name of a condition follows its field, and that of a delete action its table, until somebody gives it another one.
   const name = file.value(path, 'Name');
   const follows = (listOf(path) === 'Constraints' && (tag === 'Field' || tag === 'RelatedField') && name === file.value(path, tag))
+    || (tag === 'Table' && listOf(path) === 'DataSources' && (name === file.value(path, tag) || /^DataSource\d+$/.test(name)))
     || (tag === 'Table' && listOf(path) === 'DeleteActions' && (name === file.value(path, tag) || /^DeleteAction\d+$/.test(name)));
   file.set(path, tag, value);
   if (follows && value) file.set(path, 'Name', value);
+  // Overview_CustGroup: the group, then the field.
+  if (tag === 'DataField' && value && listOf(path) === 'Controls' && /^Form\w+Control\d+$/.test(name)) {
+    const wanted = `${file.value(parentOf(path), 'Name') || 'Design'}_${value}`;
+    if (!file.controls.some((p) => file.value(p, 'Name').toLowerCase() === wanted.toLowerCase())) file.set(path, 'Name', wanted);
+  }
 }

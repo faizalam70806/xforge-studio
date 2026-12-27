@@ -18,7 +18,7 @@ function* paths(file: ObjectFile, path: Path = ''): Generator<Path> {
 }
 
 test('the number of files is what the commit has', { skip }, () => {
-  assert.deepEqual(Object.fromEntries(KINDS.map((kind) => [kind, files.filter((f) => f.path.includes(`/${kind}/`)).length])), { AxEnum: 39, AxEdt: 42, AxTable: 89, AxClass: 169 });
+  assert.deepEqual(Object.fromEntries(KINDS.map((kind) => [kind, files.filter((f) => f.path.includes(`/${kind}/`)).length])), { AxEnum: 39, AxEdt: 42, AxTable: 89, AxClass: 169, AxForm: 51, AxMenuItemDisplay: 51 });
 });
 
 test('every table, data type, enum and class is the same after reading and writing, byte for byte', { skip }, () => {
@@ -48,7 +48,8 @@ test('giving every property its own value and every class its own code changes n
  * The exceptions. In these three, a comment stands behind the last line of a method. In the code editor nobody can see to which method
  * a comment between two of them belongs, so after an edit it goes to the one below. No text is lost.
  */
-const COMMENT_MOVES = ['DEVDimensionHelper', 'DEVIntegProcessDMF', 'DEVIntegTutorialExportPurchLoad'];
+// DEVFormQueryInfo has macros behind its variables, which go to the method below in the same way.
+const COMMENT_MOVES = ['DEVFormQueryInfo', 'DEVDimensionHelper', 'DEVIntegProcessDMF', 'DEVIntegTutorialExportPurchLoad'];
 
 test('what somebody adds and takes away again leaves no trace', { skip }, () => {
   for (const { path, bytes } of files) {
@@ -71,7 +72,7 @@ test('what somebody adds and takes away again leaves no trace', { skip }, () => 
       assert.equal(file.methodNames.at(-1), 'somethingNew');
       file.setCode(code);
     }
-    assert.equal(bytes.equals(bytesOf(file)), !COMMENT_MOVES.includes(file.name), path);
+    assert.equal(bytes.equals(bytesOf(file)), !(file.hasCode && COMMENT_MOVES.includes(file.name)), path);
     const letters = (text: string): string => [...text.replace(/\s/g, '')].sort().join('');
     assert.equal(letters(file.xml), letters(read(bytes).xml), path);
   }
@@ -110,7 +111,8 @@ const REASONS = {
 test('an object that is made again from nothing is the same file as that of Visual Studio', { skip }, () => {
   const counts: Partial<Record<keyof typeof REASONS, number>> = {};
   let same = 0;
-  for (const { path, bytes } of files) {
+  // A form has too many properties that Studio only keeps.
+  for (const { path, bytes } of files.filter((f) => !/\/Ax(Form|MenuItemDisplay)\//.test(f.path))) {
     const from = read(bytes);
     const made = rebuild(from).xml;
     if (made === from.xml) {

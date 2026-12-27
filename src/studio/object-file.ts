@@ -1,14 +1,16 @@
 // One object of F&O: the XML file that Visual Studio writes. Whoever reads it sees nodes, properties and code.
 // A change goes into the XML itself. What this program does not know stays in the file as it is.
 
-import { cleanCode, joinCode, splitCode } from '../store/fo-files.ts';
+import { cleanCode, indented, joinCode, splitCode } from '../store/fo-files.ts';
 import { isClassName, renameClass } from '../store/workspace.ts';
 import { cdata } from '../store/xml.ts';
+import { newForm, newMenuItem, type FormSource, type Pattern } from './form-patterns.ts';
+import { joinForm, splitForm, type Method, type Part } from './form-code.ts';
 import { SHAPES, type List, type New, type Property, type Shape } from './shapes.ts';
 import { find, insert, makeNode, nodesOf, readTree, remove, setRaw, setText, textOf, typeOf, writeNode, writeTree, type Node, type Tree } from './xml-tree.ts';
 
-export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass';
-export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass'];
+export type ObjectKind = 'AxTable' | 'AxEdt' | 'AxEnum' | 'AxClass' | 'AxForm' | 'AxMenuItemDisplay';
+export const KINDS: ObjectKind[] = ['AxEnum', 'AxEdt', 'AxTable', 'AxClass', 'AxForm', 'AxMenuItemDisplay'];
 
 /** Where a node is: the list and the number in it, from the object to the inside. The object itself has an empty path. */
 export type Path = string;
@@ -16,6 +18,10 @@ export const pathOf = (parent: Path, list: string, at: number): Path => `${paren
 /** Relations/0/Constraints/1 is in Relations/0. */
 export const parentOf = (path: Path): Path => path.split('/').slice(0, -2).join('/');
 export const listOf = (path: Path): string => path.split('/').at(-2) ?? '';
+
+/** How far inside a node is. The design of a form is one element, no list. */
+const depthOf = (path: Path): number => (path ? path.split('/').length - (path.startsWith('Design/') ? 1 : 0) : 0);
+const DECLARATION = 'classDeclaration';
 
 /** Something that somebody has to put right first. The message is for the person at the keyboard. */
 export class DesignProblem extends Error {}
@@ -37,9 +43,11 @@ export class ObjectFile {
     return isClassName(file.name) ? file : undefined;
   }
 
-  /** A new object, as Visual Studio starts one. type is only for a data type, such as AxEdtString. */
-  static create(kind: ObjectKind, name: string, options: { type?: string; code?: string } = {}): ObjectFile {
+  /** A new object, as Visual Studio starts one. type is the kind of a data type, such as AxEdtString, or the pattern of a form. */
+  static create(kind: ObjectKind, name: string, options: { type?: string; code?: string; source?: FormSource } = {}): ObjectFile {
     if (!isClassName(name)) throw new DesignProblem(`${name || 'An empty text'} cannot be a name. Use letters, digits and _, and start with a letter.`);
+    if (kind === 'AxForm') return ObjectFile.read(newForm(name, options.type as Pattern, options.source))!;
+    if (kind === 'AxMenuItemDisplay') return ObjectFile.read(newMenuItem(name))!;
     const first = options.type ? ` xmlns=""\n\ti:type="${options.type}"` : '';
     const file = new ObjectFile(readTree(`<?xml version="1.0" encoding="utf-8"?>\n<${kind} xmlns:i="http://www.w3.org/2001/XMLSchema-instance"${first}>\n\t<Name>${name}</Name>\n</${kind}>`)!);
     const { root } = file.tree;
@@ -77,7 +85,7 @@ export class ObjectFile {
   private node(path: Path): Node | undefined {
     const parts = path ? path.split('/') : [];
     let node: Node | undefined = this.tree.root;
-    for (let i = 0; i < parts.length; i += 2) node = nodesOf(parts[i] === 'Methods' ? find(find(node, 'SourceCode'), 'Methods') : find(node, parts[i]))[Number(parts[i + 1])];
+    for (let i = 0; i < parts.length; i += 2) node = parts[i] === 'Design' ? find(node, 'Design') : nodesOf(parts[i] === 'Methods' ? find(find(node, 'SourceCode'), 'Methods') : find(node, parts[i]))[Number(parts[i + 1])];
     return node;
   }
 
@@ -86,7 +94,7 @@ export class ObjectFile {
   }
 
   private shape(node: Node): Shape | undefined {
-    return SHAPES[node.name];
+    return SHAPES[typeOf(node)] ?? SHAPES[node.name];
   }
 
   shapeOf(path: Path): Shape | undefined {
@@ -103,6 +111,7 @@ export class ObjectFile {
   /** The paths of the entries in a list. */
   list(path: Path, tag: string): Path[] {
     const node = this.node(path);
+    if (tag === 'Design') return find(node, tag) ? [pathOf(path, tag, 0)] : [];
     const list = tag === 'Methods' ? find(find(node, 'SourceCode'), 'Methods') : find(node, tag);
     return nodesOf(list).map((_, i) => pathOf(path, tag, i));
   }
@@ -132,7 +141,7 @@ export class ObjectFile {
     if (!node || !shape) return { known: [], others: [] };
     const type = typeOf(node);
     const known = shape.properties.filter((p) => !p.types || p.types.includes(type));
-    const lists = new Set([...shape.lists.map((l) => l.tag), 'SourceCode', 'Source']);
+    const lists = new Set([...shape.lists.map((l) => l.tag), 'SourceCode', 'Source', ...(node.name === 'AxFormControl' ? ['Type'] : [])]);
     const others = nodesOf(node).map((n) => n.name).filter((tag) => !lists.has(tag) && !known.some((p) => p.tag === tag));
     return { known, others: others.filter((tag) => !nodesOf(find(node, tag)).length && textOf(find(node, tag)!).trim() !== '') };
   }
@@ -148,20 +157,21 @@ export class ObjectFile {
     if (tag === 'Name' && listOf(path)) this.demandFree(path, text);
     const now = find(node, tag);
     if ((now && textOf(now)) === text) return;
-    const depth = path ? path.split('/').length : 0;
+    const depth = depthOf(path);
     if (text === '' || text === property.standard) {
       if (now) remove(node, now);
     } else setText(now ?? this.add(node, makeNode(this.tree, tag, depth + 1), depth), text);
   }
 
   private demandFree(path: Path, name: string): void {
-    const same = this.list(parentOf(path), listOf(path)).find((other) => other !== path && this.value(other, 'Name').toLowerCase() === name.toLowerCase());
+    const same = this.namesakes(parentOf(path), listOf(path)).find((other) => other !== path && this.value(other, 'Name').toLowerCase() === name.toLowerCase());
     if (same !== undefined && listOf(path) !== 'Constraints') throw new DesignProblem(`There is a ${this.shapeOf(path)!.what} with the name ${name} already.`);
   }
 
   /** Puts a new element where the file has it. */
   private add(parent: Node, node: Node, depth: number): Node {
-    const { order } = this.shape(parent)!;
+    const { order, isApart } = this.shape(parent)!;
+    if (isApart) apart(node);
     const at = order.indexOf(node.name);
     const before = nodesOf(parent).find((n) => order.indexOf(n.name) > at);
     insert(this.tree, parent, node, depth, before);
@@ -177,17 +187,22 @@ export class ObjectFile {
   /** Adds an entry and gives back its path. */
   addTo(path: Path, tag: string, kind: New, name = this.freeName(path, tag, kind.name)): Path {
     const parent = this.node(path)!;
-    const depth = path ? path.split('/').length : 0;
+    const depth = depthOf(path);
     const list = find(parent, tag) ?? this.add(parent, makeNode(this.tree, tag, depth + 1), depth);
-    const item = this.listShape(path, tag)!.item!;
+    const { item: known, isApart } = this.listShape(path, tag)!;
+    const item = known!;
     const at = nodesOf(list).length;
     const node = makeNode(this.tree, item, depth + 2, kind.type);
+    if (isApart) apart(node);
     insert(this.tree, list, node, depth + 1);
     // An empty element must have its two tags before something goes in.
     setRaw(node, this.tree.line + this.tree.step.repeat(depth + 2));
     const own = pathOf(path, tag, at);
     const shape = this.shape(node)!;
+    if (item === 'AxFormControl') this.startControl(node, kind.type!, depth + 2);
     if (shape.order.includes('Name') && name) this.set(own, 'Name', name);
+    const source = item === 'AxFormControl' ? this.value('Design/0', 'DataSource') || this.sourceNames[0] : undefined;
+    if (source && shape.properties.some((p) => p.tag === 'DataSource') && kind.type !== 'AxFormActionPaneControl') this.set(own, 'DataSource', source);
     for (const [property, value] of Object.entries(kind.start ?? {})) this.set(own, property, value);
     for (const inner of shape.lists) this.add(node, makeNode(this.tree, inner.tag, depth + 3), depth + 2);
     return own;
@@ -195,10 +210,35 @@ export class ObjectFile {
 
   freeName(path: Path, tag: string, start: string): string {
     if (!start) return '';
-    const taken = new Set(this.list(path, tag).map((p) => this.value(p, 'Name').toLowerCase()));
+    const taken = new Set(this.namesakes(path, tag).map((p) => this.value(p, 'Name').toLowerCase()));
     let n = 1;
     while (taken.has(`${start}${n}`.toLowerCase())) n++;
     return `${start}${n}`;
+  }
+
+  /** The nodes that must have other names: the entries of the same list, but all controls of a form. */
+  private namesakes(path: Path, tag: string): Path[] {
+    return tag === 'Controls' ? this.controls : this.list(path, tag);
+  }
+
+  /** All controls of a form, from the outside to the inside. */
+  get controls(): Path[] {
+    const inside = (path: Path): Path[] => this.list(path, 'Controls').flatMap((p) => [p, ...inside(p)]);
+    return inside('Design/0');
+  }
+
+  /** The names of the data sources of a form. */
+  get sourceNames(): string[] {
+    return this.list('', 'DataSources').map((p) => this.value(p, 'Name'));
+  }
+
+  /** What each control has besides its properties. */
+  private startControl(node: Node, type: string, depth: number): void {
+    const { tree } = this;
+    setText(this.add(node, makeNode(tree, 'Type', depth + 1), depth), type.replace(/^AxForm|Control$/g, ''));
+    const none = this.add(node, makeNode(tree, 'FormControlExtension', depth + 1), depth);
+    none.open = `<FormControlExtension${tree.line}${tree.step.repeat(depth + 2)}i:nil="true" />`;
+    if (type === 'AxFormComboBoxControl') this.add(node, makeNode(tree, 'Items', depth + 1), depth);
   }
 
   /** The next number for an element of an enum. */
@@ -228,7 +268,7 @@ export class ObjectFile {
   // ---- code
 
   get hasCode(): boolean {
-    return this.kind === 'AxClass' || this.kind === 'AxTable';
+    return this.kind === 'AxClass' || this.kind === 'AxTable' || this.kind === 'AxForm';
   }
 
   private get source(): Node | undefined {
@@ -241,6 +281,7 @@ export class ObjectFile {
 
   /** The class with its methods, as the code editor shows it. */
   get code(): string {
+    if (this.kind === 'AxForm') return this.formCode;
     const declaration = find(this.source, 'Declaration');
     return joinCode(declaration ? textOf(declaration) : '', this.methods.map((m) => textOf(find(m, 'Source') ?? m)), this.emptyDeclaration);
   }
@@ -248,6 +289,7 @@ export class ObjectFile {
   /** Puts code into the file. Gives back why that does not work: the file keeps its old code then. */
   setCode(code: string): string | undefined {
     if (cleanCode(code) === cleanCode(this.code)) return undefined;
+    if (this.kind === 'AxForm') return this.setFormCode(code);
     const parts = splitCode(code);
     if (typeof parts === 'string') return parts;
     if (parts.length > 1) return 'it has more than one class';
@@ -258,11 +300,7 @@ export class ObjectFile {
     const source = this.source ?? this.add(root, makeNode(tree, 'SourceCode', 1), 0);
     const earlier = splitCode(this.code);
     const texts = new Set(typeof earlier === 'string' ? [] : earlier.flatMap((c) => [cleanCode(c.declaration), ...c.methods.map((m) => cleanCode(m.source))]));
-    /** What nobody has changed stays as it is written, with its empty lines. */
-    const isSame = (node: Node | undefined, now: string): boolean => {
-      const written = node ? cleanCode(textOf(node)) : this.emptyDeclaration;
-      return written === now || (texts.has(now) && packed(written) === packed(now));
-    };
+    const isSame = this.sameAs(texts);
     const old = find(source, 'Declaration');
     const text = cleanCode(declaration);
     if (!isSame(old, text)) {
@@ -270,7 +308,21 @@ export class ObjectFile {
       if (!old) insert(tree, source, node, 1, nodesOf(source)[0]);
       setRaw(node, this.section(text));
     }
-    const list = find(source, 'Methods') ?? insertInto(tree, source, 'Methods', 1);
+    this.putMethods(find(source, 'Methods') ?? insertInto(tree, source, 'Methods', 1), methods, isSame, 2);
+    return undefined;
+  }
+
+  /** What nobody has changed stays as it is written, with its empty lines. */
+  private sameAs(texts: Set<string>): (node: Node | undefined, now: string) => boolean {
+    return (node, now) => {
+      const written = node ? cleanCode(textOf(node)) : this.emptyDeclaration;
+      return written === now || (texts.has(now) && packed(written) === packed(now));
+    };
+  }
+
+  /** Puts methods into a list of the file. depth is that of the list. */
+  private putMethods(list: Node, methods: Method[], isSame: (node: Node | undefined, now: string) => boolean, depth: number): void {
+    const { tree } = this;
     const before = nodesOf(list);
     const left = new Set(before);
     const after = methods.map((method) => {
@@ -286,16 +338,70 @@ export class ObjectFile {
     if (after.filter((m) => m.node).some((m, i) => m.node !== stays[i])) for (const node of stays) remove(list, node);
     after.reduceRight<Node | undefined>((next, method) => {
       const isNew = !method.node;
-      method.node ??= makeNode(tree, 'Method', 3);
-      if (isNew || !list.parts.includes(method.node)) insert(tree, list, method.node, 2, next);
+      method.node ??= makeNode(tree, 'Method', depth + 1);
+      if (isNew || !list.parts.includes(method.node)) insert(tree, list, method.node, depth, next);
       return method.node;
     }, undefined);
     for (const { node, name: own, now } of after) {
       const part = find(node, 'Source');
-      const title = find(node, 'Name') ?? insertInto(tree, node!, 'Name', 3);
+      const title = find(node, 'Name') ?? insertInto(tree, node!, 'Name', depth + 1);
       if (textOf(title).trim() !== own) setText(title, own);
-      if (!part || !isSame(part, now)) setRaw(part ?? insertInto(tree, node!, 'Source', 3), this.section(`${now}\n`));
+      if (!part || !isSame(part, now)) setRaw(part ?? insertInto(tree, node!, 'Source', depth + 1), this.section(own === DECLARATION ? now : `${now}\n`));
     }
+  }
+
+  // ---- the code of a form
+
+  /** The data sources, fields and controls that have methods. */
+  private get parts(): Part[] {
+    const methods = (node: Node): Method[] => nodesOf(find(node, 'Methods')).map((m) => ({ name: textOf(find(m, 'Name') ?? m).trim(), source: textOf(find(m, 'Source') ?? m) }));
+    const word = (node: Node, tag: string): string => textOf(find(node, tag) ?? node).trim();
+    const own = (part: Part): Part[] => (part.methods.length || part.inside.length ? [part] : []);
+    return [
+      ...nodesOf(find(this.source, 'DataSources')).flatMap((n) => own({
+        kind: 'DataSource', name: word(n, 'Name'), methods: methods(n), inside: nodesOf(find(n, 'Fields')).flatMap((f) => own({ kind: 'DataField', name: word(f, 'DataField'), methods: methods(f), inside: [] })),
+      })),
+      ...nodesOf(find(this.source, 'DataControls')).flatMap((n) => own({ kind: word(n, 'Type'), name: word(n, 'Name'), methods: methods(n), inside: [] })),
+    ];
+  }
+
+  private get formCode(): string {
+    const sources = this.methods.map((m) => ({ name: textOf(find(m, 'Name') ?? m).trim(), source: textOf(find(m, 'Source') ?? m) }));
+    return joinForm(sources.find((m) => m.name === DECLARATION)?.source ?? '', sources.filter((m) => m.name !== DECLARATION).map((m) => m.source), this.parts, this.emptyDeclaration);
+  }
+
+  private setFormCode(code: string): string | undefined {
+    const now = splitForm(code);
+    if (typeof now === 'string') return now;
+    if (now.name.toLowerCase() !== this.name.toLowerCase()) return `its class has the name ${now.name}`;
+    const { tree } = this;
+    const earlier = splitForm(this.code);
+    const all = (parts: Part[]): Method[] => parts.flatMap((p) => [...p.methods, ...all(p.inside)]);
+    const isSame = this.sameAs(new Set(typeof earlier === 'string' ? [] : [cleanCode(earlier.declaration), ...[...earlier.methods, ...all(earlier.parts)].map((m) => cleanCode(m.source))]));
+    const source = this.source ?? this.add(tree.root, makeNode(tree, 'SourceCode', 1), 0);
+    const list = (tag: string): Node => {
+      const known = find(source, tag);
+      return known ?? apart(insertInto(tree, source, tag, 1));
+    };
+    this.putMethods(list('Methods'), [{ name: DECLARATION, source: now.declaration }, ...now.methods], isSame, 2);
+    /** Gives each part its methods. One without methods goes, but not one that the file has always had without them. */
+    const put = (into: Node, parts: Part[], [item, title]: [string, string], depth: number, by: number): void => {
+      const left = nodesOf(into);
+      for (const part of parts) {
+        const at = left.findIndex((n) => textOf(find(n, title) ?? n).trim().toLowerCase() === part.name.toLowerCase());
+        const node = at < 0 ? insertInto(tree, into, item, depth) : left.splice(at, 1)[0];
+        if (at < 0) {
+          setText(insertInto(tree, node, title, depth + 1), part.name);
+          if (item === 'Control') setText(insertInto(tree, node, 'Type', depth + 1), part.kind);
+        }
+        const methods = part.methods.map((m) => ({ ...m, source: indented(m.source, by) }));
+        this.putMethods(find(node, 'Methods') ?? insertInto(tree, node, 'Methods', depth + 1), methods, (n, text) => isSame(n, text) || isSame(n, cleanCode(indented(text, 4))), depth + 2);
+        if (part.inside.length || find(node, 'Fields')) put(find(node, 'Fields') ?? insertInto(tree, node, 'Fields', depth + 1), part.inside, ['Field', 'DataField'], depth + 2, by + 4);
+      }
+      for (const node of left) if (nodesOf(find(node, 'Methods')).length || nodesOf(find(node, 'Fields')).length) remove(into, node);
+    };
+    put(list('DataSources'), now.parts.filter((p) => p.kind === 'DataSource'), ['DataSource', 'Name'], 2, 8);
+    put(list('DataControls'), now.parts.filter((p) => p.kind !== 'DataSource'), ['Control', 'Name'], 2, 8);
     return undefined;
   }
 
@@ -305,6 +411,7 @@ export class ObjectFile {
   }
 
   private get emptyDeclaration(): string {
+    if (this.kind === 'AxForm') return `[Form]\npublic class ${this.name} extends FormRun\n{\n}`;
     return `public class ${this.name}${this.kind === 'AxTable' ? ' extends common' : ''}\n{\n}`;
   }
 
@@ -327,6 +434,12 @@ export class ObjectFile {
     const node = this.node(path);
     return node ? writeNode(node) : '';
   }
+}
+
+/** Inside of an element with a namespace, this one has none. */
+function apart(node: Node): Node {
+  if (!/\sxmlns=/.test(node.open)) node.open = node.open.replace(/^<[\w.]+/, '$& xmlns=""');
+  return node;
 }
 
 const packed = (text: string): string => text.replace(/\s+/g, '');

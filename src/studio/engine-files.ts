@@ -5,6 +5,8 @@ import { readLabels, writeLabels } from '../engine/labels.ts';
 import { type Diagnostic, type SourceFile } from '../engine/source.ts';
 import { DELETE_RULES, splitTableFile, TABLE_KINDS, VALID_FROM, VALID_TO, writeTableFile, type DeleteDesign, type FieldDesign, type RelationDesign } from '../engine/tables.ts';
 import { EXTENDED, typeName, type ExtendedType } from '../engine/types.ts';
+import { writeFormFile } from '../engine/forms.ts';
+import { formParts, menuItemProblem } from './form-design.ts';
 import { ObjectFile, parentOf, type Path } from './object-file.ts';
 
 /** An object as the engine needs it. */
@@ -117,6 +119,16 @@ export function engineFiles(sources: Source[], labels: { id: string; name: strin
       }
       case 'AxTable':
         return [{ id, name, kind: 'table', text: tableText(id, file, code, types) }];
+      case 'AxForm': {
+        const { design, problems } = formParts(id, file, sources);
+        types.problems.push(...problems);
+        return [{ id, name, kind: 'form', text: writeFormFile(code, design) }];
+      }
+      case 'AxMenuItemDisplay': {
+        const problem = menuItemProblem(sources, file);
+        if (problem) types.problems.push({ id, path: '', ...problem });
+        return [];
+      }
     }
   });
   files.push(...labels.map(({ id, name, text }): SourceFile => ({ id, name, kind: 'label', text: writeLabels(readLabels(text)) })));
@@ -224,9 +236,14 @@ export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], sourc
     const file = sources.find((s) => s.id === id)?.file;
     const text = files.find((f) => f.id === id)?.text ?? '';
     if (file?.kind === 'AxEnum') return { id, message, path: line > 1 ? `EnumValues/${line - 2}` : '' };
-    if (file?.kind !== 'AxTable') return { id, message, line, col, diagnostic: d };
+    if (file?.kind !== 'AxTable' && file?.kind !== 'AxForm') return { id, message, line, col, diagnostic: d };
     const { at } = splitTableFile(text);
     if (d.start < at - 1) return { id, message, line, col, diagnostic: d };
+    if (file.kind === 'AxForm') {
+      const parts = formParts(id, file, sources);
+      // What Studio has found itself has its message and its place already.
+      return parts.problems.length ? [] : { id, message, path: placeOf(text, at, d.start, file, { fields: () => parts.fields, buttons: () => parts.buttons }) || 'DataSources/0' };
+    }
     const path = placeOf(text, at, d.start, file);
     // What is not finished has its own message already.
     if (unfinished(file).some((u) => u.path === path || parentOf(u.path) === path)) return [];
@@ -239,11 +256,11 @@ const PARTS: Record<string, (file: ObjectFile) => Path[]> = {
 };
 
 /** Which node a place in the design of a table file belongs to. Each entry has a line of its own, below the line of its part. */
-function placeOf(text: string, at: number, start: number, file: ObjectFile): Path {
+function placeOf(text: string, at: number, start: number, file: ObjectFile, parts = PARTS): Path {
   const above = text.slice(at, start + 1).split('\n');
   const row = above.findLastIndex((l, i) => i < above.length - 1 && l.endsWith(':['));
   const part = /"(\w+)":\[$/.exec(above[row] ?? '')?.[1];
-  const path = part && PARTS[part](file)[above.length - row - 2];
+  const path = part && parts[part](file)[above.length - row - 2];
   if (!path) return '';
   // Inside of a relation, each condition has its own brackets.
   const [, inside] = above.at(-1)!.split('"conditions":[');

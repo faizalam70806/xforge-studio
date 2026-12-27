@@ -10,7 +10,7 @@ import type { Project, Solution, StoredObject } from '../solution.ts';
 import { EDTS, ENUMS, TABLES } from '../system-objects.ts';
 import { Tree, type TreeNode } from './tree.ts';
 
-const OBJECT_ICONS: Record<StoredObject['kind'], IconName> = { AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', File: 'text' };
+const OBJECT_ICONS: Record<StoredObject['kind'], IconName> = { AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', File: 'text' };
 
 export interface SolutionHost {
   solution(): Solution | undefined;
@@ -176,7 +176,9 @@ export class ApplicationExplorer {
     return [
       { text: 'Base Enums', nodes: [...own('AxEnum'), ...system(ENUMS, 'enum:', 'enum')] },
       { text: 'Classes', nodes: [...own('AxClass'), ...system(classes, 'class:', 'class')] },
+      { text: 'Display Menu Items', nodes: own('AxMenuItemDisplay') },
       { text: 'Extended Data Types', nodes: [...own('AxEdt'), ...system(EDTS, 'edt:', 'type', (name) => types.get(name) ?? '')] },
+      { text: 'Forms', nodes: own('AxForm') },
       { text: 'Tables', nodes: [...own('AxTable'), ...system(TABLES, '@', 'table')] },
     ].map(({ text, nodes }) => ({ text, nodes: nodes.sort((a, b) => a.text.localeCompare(b.text, 'en')) }));
   }

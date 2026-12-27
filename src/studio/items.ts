@@ -42,6 +42,9 @@ export const ITEMS: Item[] = [
     label: 'Test Class', icon: 'check', kind: 'AxClass', name: 'TestClass', help: 'Methods that check other methods. Start runs all of them.',
     code: (name) => `public class ${name} extends SysTestCase\n{\n    [SysTestMethod]\n    public void testSomething()\n    {\n        this.assertEquals(4, 2 + 2);\n    }\n\n}\n`,
   },
+  { label: 'Form: Simple List', icon: 'form', kind: 'AxForm', type: 'SimpleList', name: 'Form', help: 'A window with a grid, for a table with few fields. A right click on a table makes one that is ready.' },
+  { label: 'Form: Details Master', icon: 'form', kind: 'AxForm', type: 'DetailsMaster', name: 'Form', help: 'A window with a grid and FastTabs, for a table with many fields.' },
+  { label: 'Display Menu Item', icon: 'link', kind: 'AxMenuItemDisplay', name: 'DisplayMenuItem', help: 'Opens a form, from a menu or a button.' },
   { label: 'Base Enum', icon: 'enum', kind: 'AxEnum', name: 'BaseEnum', help: 'A short list of names, such as Open and Returned.' },
   ...EDT_KINDS.map(({ label, type }): Item => ({ label: `EDT ${label}`, icon: 'type', kind: 'AxEdt', type, name: `Edt${label}`, help: HELP[type] })),
 ];
