@@ -2,13 +2,15 @@
 
 Practise X++ development the way it is done in Visual Studio: design tables, forms, queries and security roles, write X++, build, synchronize and start. It runs in the browser, without a Dynamics 365 environment, a login or a server.
 
+**Open it: https://faizalam70806.github.io/xforge-studio/studio/**
+
 > **This is a learning tool.** It is not Microsoft's compiler, and it is not affiliated with Microsoft. Code that runs here must still be compiled in F&O.
 
 Running X++ normally needs a development environment for Dynamics 365 Finance & Operations. That is a lot of money for somebody who only wants to learn the language, and Microsoft's free trial environments [do not support development with Visual Studio](https://learn.microsoft.com/en-us/power-platform/admin/unified-experience/admin-trials).
 
-## Start it
+## Start it on your computer
 
-With Node.js 24, on your computer:
+With Node.js 24:
 
 ```bash
 npm install

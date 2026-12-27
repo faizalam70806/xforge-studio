@@ -18,7 +18,7 @@ Read this first in a new session. "Continue" means: go on with the first open st
    - Done, more of X++: label files, text files, tables that extend a table, views, tables with validity periods, simple forms.
    - Not started, needs a decision: accounts and cloud storage. See "Accounts: what to decide".
 
-10. **In work: XFORGE Studio**, a second page at /xforge-studio/studio/. It has a repository of its own, https://github.com/faizalam70806/xforge-studio, because the user wants it apart from the playground. In the local folder that is the remote `studio`: `git push studio studio:main`. The remote `origin` is the playground (repo xforge), which does not get Studio. The engine is in both, so a repair of it has to go into both. Stages 1 to 4 of 6 are done, stage 5 is in work, see "Stage 5, where it stands". "Next" means: the next stage. See "XFORGE Studio".
+10. **In work: XFORGE Studio**, a second page at /xforge-studio/studio/. It has a repository of its own, https://github.com/faizalam70806/xforge-studio, because the user wants it apart from the playground. In the local folder that is the remote `studio`: `git push studio studio:main`. It is public, and each push to its main runs all tests and then updates https://faizalam70806.github.io/xforge-studio/studio/. The remote `origin` is the playground (repo xforge), which does not get Studio. The engine is in both, so a repair of it has to go into both. Stages 1 to 4 of 6 are done, stage 5 is in work, see "Stage 5, where it stands". "Next" means: the next stage. See "XFORGE Studio".
 
 ## XFORGE Studio
 
