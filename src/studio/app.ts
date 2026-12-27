@@ -866,6 +866,7 @@ export class Studio {
       rename: (path, name) => (path === '' ? this.solution!.rename(id, name) : this.solution!.edit(id, (f) => f.set(path, 'Name', name))),
       viewCode: (method) => this.openMethod(id, method),
       newMethod: () => this.newMethod(id),
+      copy: (code) => void navigator.clipboard.writeText(code).then(() => showToast('Copied. Paste the method into a class.'), () => showToast('The browser did not allow it.')),
       properties: (tag) => this.focusProperties(tag),
       chosen: () => this.look('editor'),
       expanded: this.expanded,

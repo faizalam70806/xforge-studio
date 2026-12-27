@@ -1,6 +1,6 @@
 // What the window shows about an object: the nodes of its design, and the properties of one node.
 
-import { EVENTS } from '../engine/system/handlers.ts';
+import { EVENTS, FORM_EVENTS } from '../engine/system/handlers.ts';
 import { targetOf } from './extensions.ts';
 import { controlName } from './form-shapes.ts';
 import { codeType, type DataTypes, type Problem } from './engine-files.ts';
@@ -21,6 +21,8 @@ export interface DesignNode {
   /** For a list: whose it is, and which one. */
   list?: { path: Path; tag: string };
   method?: string;
+  /** For an event: a method that listens to it, ready for a class. */
+  handler?: string;
   errors: number;
   children?: DesignNode[];
 }
@@ -77,6 +79,21 @@ export function titleOf(file: ObjectFile, path: Path): string {
   return value(title) || `New ${what}`;
 }
 
+const handlerCode = (attribute: string, method: string): string =>
+  `    /// <summary>\n    ///\n    /// </summary>\n    /// <param name="sender"></param>\n    /// <param name="e"></param>\n    [${attribute}]\n    public static void ${method}\n    {\n    }\n`;
+
+/** The events of a form, of one of its data sources or of a button. */
+function formEvents(file: ObjectFile, path: Path): DesignNode {
+  const own = path ? file.value(path, 'Name') : '';
+  const attribute = !path ? 'FormEventHandler' : listOf(path) === 'DataSources' ? 'FormDataSourceEventHandler' : 'FormControlEventHandler';
+  const { by, type, sender, args, methods } = FORM_EVENTS[attribute];
+  const children = Object.entries(methods).flatMap(([method, { before, after }]) => [[before, `Comes before ${method}.`], [after, `Comes after ${method}.`]]).flatMap(([event, help]): DesignNode[] => (event ? [{
+    key: `${path}#Events/${event}`, text: `On${event}`, help, errors: 0,
+    handler: handlerCode(`${attribute}(${by}(${file.name}${own ? `, ${own}` : ''}), ${type}::${event})`, `${own || file.name}_On${event}(${sender} sender, ${args} e)`),
+  }] : []));
+  return { key: `${path}#Events`, text: 'Events', help: 'What a class can listen to without a change of the form.', errors: 0, children: children.sort((a, b) => (a.text < b.text ? -1 : 1)) };
+}
+
 /** The design of an object as a tree. */
 export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode {
   const errorsIn = (path: Path): number => problems.filter((p) => p.path !== undefined && (p.path === path || path === '' || p.path.startsWith(`${path}/`))).length;
@@ -89,7 +106,7 @@ export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode
     const [first] = shape.lists;
     return {
       key: path, path, text: titleOf(file, path), note: noteOf(file, path), errors: errorsIn(path),
-      children: !first ? undefined : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' ? { ...entry(pathOf('', 'Design', 0)), help: l.help } : list(path, l.tag, l.title, l.help))),
+      children: !first ? (/^AxForm(MenuFunction)?ButtonControl$/.test(file.typeOf(path)) ? [formEvents(file, path)] : undefined) : shape.isDirect ? file.list(path, first.tag).map(entry) : shape.lists.map((l) => (l.tag === 'Design' ? { ...entry(pathOf('', 'Design', 0)), help: l.help } : list(path, l.tag, l.title, l.help))).concat(listOf(path) === 'DataSources' ? [formEvents(file, path)] : []),
     };
   };
   const root = entry('');
@@ -98,8 +115,11 @@ export function designOf(file: ObjectFile, problems: Problem[] = []): DesignNode
     const methods = file.methodNames.map((name, i): DesignNode => ({ key: pathOf('', 'Methods', i), text: name, path: pathOf('', 'Methods', i), method: name, errors: 0 })).filter((m) => file.kind !== 'AxForm' || m.text !== 'classDeclaration');
     root.children = [...(root.children ?? []), { key: '#Methods', text: 'Methods', help: 'The methods of the object. Their code is in the code editor.', list: { path: '', tag: 'Methods' }, errors: 0, children: methods }];
   }
+  if (file.kind === 'AxForm') root.children!.push(formEvents(file, ''));
   if (file.kind === 'AxTable') {
-    const events = TABLE_EVENTS.map(({ name, help }): DesignNode => ({ key: `#Events/${name}`, text: name, help, errors: 0 }));
+    const events = TABLE_EVENTS.map(({ name, help }): DesignNode => ({
+      key: `#Events/${name}`, text: name, help, errors: 0, handler: handlerCode(`DataEventHandler(tableStr(${file.name}), DataEventType::${name.slice(2)})`, `${file.name}_${name}(Common sender, DataEventArgs e)`),
+    }));
     root.children!.push({ key: '#Events', text: 'Events', help: 'What a class can listen to without a change of the table.', errors: 0, children: events });
   }
   return root;

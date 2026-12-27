@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { compile } from '../src/engine/engine.ts';
 import type { Answer } from '../src/engine/library/dialogs.ts';
 import { practiceData } from '../src/engine/practice/rows.ts';
+import { designOf, type DesignNode } from '../src/studio/design.ts';
 import { engineFiles, problemsOf, type Source } from '../src/studio/engine-files.ts';
 import { ObjectFile } from '../src/studio/object-file.ts';
 import { runFiles, type Run } from './helpers.ts';
@@ -192,4 +193,17 @@ test('what a form cannot do yet has a message at its node, and the form does not
   form.removeAt(wrong);
   add(form, '', 'DataSources', 'Data Source', { Name: 'Second', Table: 'CustTable' });
   assert.match(problems(sources(FILL, BOOK(), form)).join(), /DataSources\/1: Not supported yet: a form with more than one data source/);
+});
+
+test('every event of the design tree gives a method that a class can have', () => {
+  const form = bookForm('SimpleList');
+  const [pane] = form.list('Design/0', 'Controls');
+  add(form, add(form, pane, 'Controls', 'Button Group', {}), 'Controls', 'Button', { Name: 'Count' });
+  const handlers = (node: DesignNode): string[] => [...(node.handler ? [node.handler] : []), ...(node.children ?? []).flatMap(handlers)];
+  // Each in a class of its own: Book_OnDeleted of the data source and Book_onDeleted of the table are the same name in X++.
+  const [found, ofTable] = [form, BOOK()].map((file) => handlers(designOf(file)));
+  assert.deepEqual([found.length, ofTable.length], [4 + 17 + 2, 16]);
+  const listener = (name: string, methods: string[]): ObjectFile => ObjectFile.create('AxClass', name, { code: `class ${name}\n{\n${methods.join('\n')}\n}\n` });
+  assert.deepEqual(problems(sources(BOOK(), form, listener('FormHandlers', found), listener('TableHandlers', ofTable))), []);
+  assert.match(found.join('\n'), /\[FormControlEventHandler\(formControlStr\(BookForm, Count\), FormControlEventType::Clicked\)\]\n {4}public static void Count_OnClicked\(FormControl sender, FormControlEventArgs e\)/);
 });

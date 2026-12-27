@@ -18,6 +18,8 @@ export interface DesignerHost {
   rename(path: Path, name: string): void;
   viewCode(method?: string): void;
   newMethod(): void;
+  /** Puts the code of an event handler on the clipboard. */
+  copy(code: string): void;
   /** Goes to the Properties window, to this property. */
   properties(tag?: string): void;
   /** Another node, or something new about the same one. */
@@ -28,7 +30,7 @@ export interface DesignerHost {
 
 /** The icon of an entry says to which list it belongs. */
 const ICONS: Record<string, IconName> = {
-  AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', Fields: 'field', FieldGroups: 'group', Indexes: 'key', Relations: 'relation', Constraints: 'link', EnumValues: 'element', Methods: 'method', TableReferences: 'relation', Events: 'event',
+  AxTable: 'table', AxEdt: 'type', AxEnum: 'enum', AxClass: 'class', AxForm: 'form', AxMenuItemDisplay: 'link', AxTableExtension: 'table', DataSources: 'table', Design: 'form', Controls: 'element', Fields: 'field', FieldGroups: 'group', Indexes: 'key', Relations: 'relation', Constraints: 'link', EnumValues: 'element', Methods: 'method', TableReferences: 'relation', Events: 'event',
 };
 /** These lists have an order that counts, so their entries can move. */
 const SORTED = new Set(['EnumValues', 'Fields']);
@@ -78,7 +80,7 @@ export class Designer {
       this.nodes.set(id, node);
       const children = node.children?.map(convert);
       const isEmptyList = node.list !== undefined && !children?.length;
-      const sign = node.key === '' ? file.kind : node.key.startsWith('#Events/') ? 'Events' : node.path === undefined ? undefined : listOf(node.path);
+      const sign = node.key === '' ? file.kind : node.key.includes('#Events/') ? 'Events' : node.path === undefined ? undefined : listOf(node.path);
       return {
         id, text: node.text, note: node.note, title: node.help, errors: node.errors, isStrong: node.key === '',
         icon: sign === undefined ? 'folder' : (ICONS[sign] ?? 'field'),
@@ -110,6 +112,10 @@ export class Designer {
   // ---- what one can do with a node
 
   private open(node: DesignNode): boolean {
+    if (node.handler) {
+      this.host.copy(node.handler);
+      return true;
+    }
     if (node.method === undefined) return false;
     this.host.viewCode(node.method);
     return true;
@@ -166,6 +172,7 @@ export class Designer {
     const { path, list, method, key } = node;
     const look: MenuEntry = { label: 'Properties', keys: 'F4', isApart: true, run: () => host.properties() };
     if (method !== undefined) return [{ label: 'View code', icon: 'class', keys: 'Enter', run: () => host.viewCode(method) }];
+    if (node.handler) return [{ label: 'Copy event handler method', icon: 'class', keys: 'Enter', run: () => host.copy(node.handler!) }];
     const entries: MenuEntry[] = [];
     if (!host.isReadOnly) {
       const place = list ?? (path === undefined ? undefined : { path, tag: file.shapeOf(path)?.isDirect ? file.shapeOf(path)!.lists[0].tag : '' });
