@@ -26,6 +26,7 @@ import { eventsOf, HANDLER_FILE, writeHandlers } from './system/handlers.ts';
 import { fieldId, parseTable, relationOf, SYSTEM_FIELDS, TABLEID, type TableCode, type TableInfo } from './tables.ts';
 import { isExtended, typeKey, typeOfText, useOwnTypes } from './types.ts';
 import { periodCode } from './periods.ts';
+import { CASCADE, hasCascade, relationCode } from './relations.ts';
 import { viewCode } from './views.ts';
 import { answer, goOn, runSlice, startState, type Frame, type StartOptions, type VmState } from './vm.ts';
 
@@ -66,6 +67,7 @@ export function compile(all: SourceFile[]): Compilation {
   const units: FileUnit[] = [...files, ...PRACTICE_TABLES].map(read);
   const handlers = writeHandlers(units);
   units.push(...systemFiles([...files.flatMap((f) => (f.kind === 'enum' || f.kind === 'label' ? [] : f.kind === 'form' ? [f.text, 'FormRun'] : [f.text])), handlers?.file.text ?? '']).map(read));
+  if (hasCascade(units)) units.push(read(CASCADE));
   if (handlers) units.push(read(handlers.file));
   const symbols = checkProject(units);
   handlers?.report(units.at(-1)!.bag);
@@ -283,7 +285,7 @@ function link(symbols: ProjectSymbols, used: Set<FileUnit>, canPause = false): P
       statics: Object.fromEntries([...cls.methods].flatMap(([name, m]) => (m.info!.self || m.modifiers.some((w) => w === 'private' || w === 'protected') ? [] : [[name, m.info!.index]]))),
       kinds: ancestors(cls).map((c) => c.name.toLowerCase()),
       system: cls.system,
-      table: cls.table && tableCode(cls, cls.table, tables),
+      table: cls.table && { ...tableCode(cls, cls.table, tables), ...relationCode(symbols, cls) },
       form: usable ? formCode(symbols, cls) : undefined,
       about: aboutClass(cls),
       events: files.has(HANDLER_FILE) && cls.table ? eventFunctions(symbols, cls) : undefined,
@@ -298,6 +300,7 @@ function link(symbols: ProjectSymbols, used: Set<FileUnit>, canPause = false): P
   return {
     functions,
     classes,
+    cascade: symbols.classes.get('playgroundcascade')?.methods.get('run')!.info!.index,
     enums: Object.fromEntries(symbols.enums),
     statics: symbols.statics.map((f) => startValue(f)),
     staticArrays: symbols.statics.flatMap((f) => arrayStart(f.decl.variable, f.index) ?? []),

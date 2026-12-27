@@ -46,6 +46,8 @@ function noteOf(file: ObjectFile, path: Path): string {
       return file.isYes(path, 'AllowDuplicates') ? '' : 'unique';
     case 'Relations':
       return value('RelatedTable') !== value('Name') ? value('RelatedTable') : '';
+    case 'DeleteActions':
+      return [value('Table') !== value('Name') && value('Table'), value('DeleteAction')].filter(Boolean).join(', ');
     case 'EnumValues':
       return value('Value');
     default:
@@ -148,6 +150,7 @@ export function choicesOf(solution: Solution | undefined, types: DataTypes, file
     field: () => ({ values: ['', ...fieldsOf(solution, file), ...(tag === 'DataField' || tag === 'Field' ? SYSTEM_FIELD_NAMES : [])] }),
     index: () => ({ values: ['', ...file.list('', 'Indexes').map((p) => file.value(p, 'Name'))] }),
     relatedField: () => ({ values: ['', ...fieldsOf(solution, related()), ...(related() ? SYSTEM_FIELD_NAMES : [])] }),
+    relationToThis: () => ({ values: ['', ...(related()?.list('', 'Relations').filter((p) => related()!.value(p, 'RelatedTable').toLowerCase() === file.name.toLowerCase()).map((p) => related()!.value(p, 'Name')) ?? [])] }),
     relatedIndex: () => ({ values: ['', ...(related()?.list('', 'Indexes').map((p) => related()!.value(p, 'Name')) ?? [])] }),
   };
   return typeof input === 'string' ? kinds[input]?.() : { values: input };
@@ -162,8 +165,10 @@ export { enumElements, spaced };
 
 /** Sets a property, and what Visual Studio sets along with it. */
 export function setProperty(file: ObjectFile, path: Path, tag: string, value: string): void {
-  // The name of a condition follows its field, until somebody gives it another one.
-  const follows = listOf(path) === 'Constraints' && (tag === 'Field' || tag === 'RelatedField') && file.value(path, 'Name') === file.value(path, tag);
+  // The name of a condition follows its field, and that of a delete action its table, until somebody gives it another one.
+  const name = file.value(path, 'Name');
+  const follows = (listOf(path) === 'Constraints' && (tag === 'Field' || tag === 'RelatedField') && name === file.value(path, tag))
+    || (tag === 'Table' && listOf(path) === 'DeleteActions' && (name === file.value(path, tag) || /^DeleteAction\d+$/.test(name)));
   file.set(path, tag, value);
   if (follows && value) file.set(path, 'Name', value);
 }

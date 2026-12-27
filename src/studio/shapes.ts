@@ -2,7 +2,7 @@
 // The names and the order come from real object files (tests/studio-roundtrip.test.ts reads all of them).
 
 /** How somebody gives a value. The kinds with a name offer what the solution has. */
-export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | string[];
+export type Input = 'name' | 'text' | 'number' | 'yes' | 'true' | 'edt' | 'enum' | 'table' | 'field' | 'index' | 'relatedField' | 'relatedIndex' | 'relationToThis' | string[];
 
 export interface Property {
   tag: string;
@@ -95,7 +95,7 @@ const TABLE: Shape = {
     { tag: 'Indexes', title: 'Indexes', help: 'An index finds rows faster. A unique one also keeps two rows with the same values out.', item: 'AxTableIndex', news: [{ label: 'Index', name: 'Index', start: { AllowDuplicates: 'Yes' } }] },
     { tag: 'FullTextIndexes', title: 'Full Text Indexes', help: 'An index that finds words inside of long texts. Kept in the file, no effect here.', news: [] },
     { tag: 'Relations', title: 'Relations', help: 'How a row of this table belongs to a row of another table.', item: 'AxTableRelation', news: [{ label: 'Relation', name: 'Relation' }, { label: 'Foreign Key Relation', name: 'Relation', type: 'AxTableRelationForeignKey' }] },
-    { tag: 'DeleteActions', title: 'Delete Actions', help: 'What happens to the rows that belong to a deleted row. In newer tables the property On Delete of a relation says it, and this node stays empty.', news: [] },
+    { tag: 'DeleteActions', title: 'Delete Actions', help: 'What happens to the rows that belong to a deleted row. In newer tables the property On Delete of a relation says it, and this node stays empty.', item: 'AxTableDeleteAction', news: [{ label: 'Delete Action', name: 'DeleteAction' }] },
     { tag: 'StateMachines', title: 'State Machines', help: 'Which status can follow which other status. Kept in the file, no effect here.', news: [] },
     { tag: 'Mappings', title: 'Mappings', help: 'Which fields stand for the fields of a map, a common shape for several tables. Kept in the file, no effect here.', news: [] },
   ],
@@ -162,18 +162,21 @@ const INDEX: Shape = {
   order: ['Name', 'AllowDuplicates', 'AlternateKey', 'IsSystemGenerated', 'ValidTimeStateKey', 'ValidTimeStateMode', 'Fields'],
 };
 
+const RULES = ['None', 'Cascade', 'Restricted', 'CascadeRestricted'];
+const RULE_HELP = 'Cascade: delete takes them along. Restricted: validateDelete is false while they are there. CascadeRestricted: both, so they only go when the row itself goes through a cascade.';
+
 const RELATION: Shape = {
   what: 'relation',
   title: 'Name',
   isDirect: true,
   properties: [
     { tag: 'Name', input: 'name', help: 'The name of the relation. The usual one is that of the related table.' },
-    { tag: 'RelatedTable', input: 'table', help: 'The table that has the row to which this one belongs.' },
+    { tag: 'RelatedTable', input: 'table', help: 'The table that has the row to which this one belongs.', works: true },
     { tag: 'Cardinality', input: ['NotSpecified', 'ZeroOne', 'ExactlyOne', 'ZeroMore', 'OneMore'], standard: 'NotSpecified', help: 'How many rows of this table can belong to one row of the related table.' },
     { tag: 'RelatedTableCardinality', input: ['NotSpecified', 'ZeroOne', 'ExactlyOne'], standard: 'NotSpecified', help: 'Whether each row of this table needs a row of the related table.' },
     { tag: 'RelationshipType', input: ['NotSpecified', 'Association', 'Composition', 'Link', 'Specialization', 'Aggregation'], standard: 'NotSpecified', help: 'How close the two belong together. A Composition has no meaning without the other row.' },
-    { tag: 'OnDelete', input: ['None', 'Cascade', 'Restricted'], standard: 'None', help: 'What happens to these rows when somebody deletes the related row: they go too (Cascade), or they stop it (Restricted).' },
-    { tag: 'Validate', input: YES, standard: 'Yes', help: 'Yes refuses a value that the related table does not have.' },
+    { tag: 'OnDelete', input: RULES, standard: 'None', help: `What happens to these rows when somebody deletes the related row. ${RULE_HELP}`, works: true },
+    { tag: 'Validate', input: YES, standard: 'Yes', help: 'Yes makes validateField and validateWrite false for a value that the related table does not have. insert and update alone do not look.', works: true },
     { tag: 'EDTRelation', input: YES, standard: 'No', help: 'Yes says that the relation was made from the table reference of a data type.' },
     { tag: 'EntityRelationshipRole', input: 'text', help: 'The role of this table in the relation, for people.' },
     { tag: 'Index', input: 'relatedIndex', help: 'The unique index of the related table that the relation follows.', types: ['AxTableRelationForeignKey'] },
@@ -194,15 +197,28 @@ const CONSTRAINT: Shape = {
   what: 'condition of the relation',
   title: 'Name',
   properties: [
-    { tag: 'Field', input: 'field', help: 'The field of this table.', types: [NORMAL, FIXED] },
-    { tag: 'RelatedField', input: 'relatedField', help: 'The field of the related table that must have the same value.', types: [NORMAL, RELATED] },
+    { tag: 'Field', input: 'field', help: 'The field of this table.', types: [NORMAL, FIXED], works: true },
+    { tag: 'RelatedField', input: 'relatedField', help: 'The field of the related table that must have the same value.', types: [NORMAL, RELATED], works: true },
     { tag: 'Name', input: 'name', help: 'The name of the condition. The usual one is that of the field.' },
     { tag: 'SourceEDT', input: 'edt', help: 'The data type whose table reference has given this condition.', types: [NORMAL] },
-    { tag: 'Value', input: 'text', help: 'The value that the field must have, as a number.', types: [FIXED, RELATED] },
-    { tag: 'ValueStr', input: 'text', help: 'The value that the field must have, as the element of an enum.', types: [FIXED, RELATED] },
+    { tag: 'Value', input: 'text', help: 'The value that the field must have, as a number.', types: [FIXED, RELATED], works: true },
+    { tag: 'ValueStr', input: 'text', help: 'The value that the field must have, as the element of an enum, such as NoYes::Yes.', types: [FIXED, RELATED], works: true },
   ],
   lists: [],
   order: ['Name', 'SourceEDT', 'Field', 'RelatedField', 'Value', 'ValueStr'],
+};
+
+const DELETE_ACTION: Shape = {
+  what: 'delete action',
+  title: 'Name',
+  properties: [
+    { tag: 'Name', input: 'name', help: 'The name of the delete action. The usual one is that of the table with the other rows.' },
+    { tag: 'DeleteAction', input: RULES, standard: 'None', help: `What happens to the rows that belong to a deleted row. ${RULE_HELP}`, works: true },
+    { tag: 'Relation', input: 'relationToThis', help: 'The relation of the other table that leads to this one. It says which rows belong to a deleted row.', works: true },
+    { tag: 'Table', input: 'table', help: 'The table with the rows that belong to a row of this one.', works: true },
+  ],
+  lists: [],
+  order: ['Name', 'DeleteAction', 'Relation', 'Table', 'Tags'],
 };
 
 const EDT: Shape = {
@@ -272,7 +288,7 @@ const METHOD: Shape = { what: 'method', title: 'Name', properties: [], lists: []
 
 export const SHAPES: Record<string, Shape> = {
   AxTable: TABLE, AxTableField: FIELD, AxTableFieldGroup: GROUP, AxTableFieldGroupField: FIELD_REFERENCE, AxTableIndex: INDEX, AxTableIndexField: FIELD_REFERENCE,
-  AxTableRelation: RELATION, AxTableRelationConstraint: CONSTRAINT, AxEdt: EDT, AxEdtTableReference: TABLE_REFERENCE, AxEdtArrayElement: ARRAY_ELEMENT,
+  AxTableRelation: RELATION, AxTableRelationConstraint: CONSTRAINT, AxTableDeleteAction: DELETE_ACTION, AxEdt: EDT, AxEdtTableReference: TABLE_REFERENCE, AxEdtArrayElement: ARRAY_ELEMENT,
   AxEnum: ENUM, AxEnumValue: ENUM_VALUE, AxClass: CLASS, Method: METHOD,
 };
 

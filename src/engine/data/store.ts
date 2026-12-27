@@ -143,10 +143,10 @@ export function copyRecord(rec: Rec): Rec {
 
 /** Empties a record. What the program told the variable, such as setTmp, stays. */
 export function clearRecord(program: Program, rec: Rec): void {
-  const { temp, forUpdate, skipMethods, periodMode } = rec.b;
+  const { temp, forUpdate, skipMethods, skipActions, periodMode } = rec.b;
   rec.cls = declaredOf(rec);
   rec.f = program.classes[rec.cls as number].fields.slice();
-  rec.b = { temp, forUpdate, skipMethods, periodMode };
+  rec.b = { temp, forUpdate, skipMethods, skipActions, periodMode };
 }
 
 export function isTemporary(program: Program, rec: Rec): boolean {
@@ -222,7 +222,7 @@ function forget(table: TableCode, keys: Unique[], list: Row[]): void {
 const fieldNames = (table: TableCode, fields: number[]): string => fields.map((at) => fieldName(table, at)).join(', ');
 export const fieldName = (table: TableCode, at: number): string => (at < SYSTEM_FIELDS.length ? SYSTEM_FIELDS[at].name : table.fields[at - SYSTEM_FIELDS.length].name);
 
-function fieldText(v: Value): string {
+export function fieldText(v: Value): string {
   if (typeof v === 'object' && v !== null) return 'm' in v ? decToText(v as Dec) : '...';
   return String(v);
 }
@@ -376,6 +376,9 @@ function keepPeriods(context: Context, table: TableCode, rows: Rows, rec: Rec, s
   rec.b = { ...rec.b, orig: row, update: undefined, inserted: true };
   return undefined;
 }
+
+/** Stops when the record cannot be deleted now, before anything else goes with it. */
+export const checkDelete = (context: Context, rec: Rec): void => void writable(context, rec, 'delete');
 
 export function deleteRecord(context: Context, rec: Rec): void {
   const { table, rows, stored } = writable(context, rec, 'delete');

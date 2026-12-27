@@ -254,6 +254,8 @@ export interface Program {
   enums: Record<string, EnumInfo>;
   statics: Value[];
   staticArrays: ArrayStart[];
+  /** The function that deletes a record together with those that belong to it. */
+  cascade?: number;
   /** Tables whose files have mistakes, in lower case. SQL does not know them. */
   broken: string[];
 }

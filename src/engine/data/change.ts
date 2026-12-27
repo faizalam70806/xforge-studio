@@ -42,15 +42,19 @@ export function changeRecords(change: ChangePlan, plan: QueryPlan, params: Value
   target.b.count = rows.length;
   // A table that extends this one can have a method of its own.
   const kinds = kind === 'insert' ? undefined : program.classes[cls].table!.kinds;
-  const hasMethod = [cls, ...(kinds ?? []).map((id) => classOfTable(program, id))].some((c) => program.classes[c].methods[kind] !== undefined || program.classes[c].events?.[kind] !== undefined);
-  if (!hasMethod || target.b.skipMethods) {
+  const classes = [cls, ...(kinds ?? []).map((id) => classOfTable(program, id))].map((c) => program.classes[c]);
+  const hasMethod = classes.some((c) => c.methods[kind] !== undefined || c.events?.[kind] !== undefined);
+  // So does a delete action that deletes records of other tables.
+  const cascades = kind === 'delete' && !target.b.skipActions && classes.some((c) => c.table!.deletes?.some((d) => d.rule !== 'Restricted'));
+  if (cascades && hasMethod && target.b.skipMethods) unsupported(`skipDataMethods for ${program.classes[cls].name}, which has its own method delete and delete actions`);
+  if ((!hasMethod || target.b.skipMethods) && !cascades) {
     if (!rows.length) return [];
     if (kind === 'insert') insertRecords(context, target, rows);
     else if (kind === 'update') updateRows(context, target, rows);
     else deleteRows(context, target, rows);
     return [];
   }
-  if (kind !== 'insert' && state.tts === 0) {
+  if (hasMethod && kind !== 'insert' && state.tts === 0) {
     throw new RunError(`${program.classes[cls].name}: The table has its own method ${kind} or a handler for it, which needs ttsbegin and ttscommit around this statement.`);
   }
   return rows.map((row, i) => {

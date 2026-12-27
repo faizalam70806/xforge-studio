@@ -10,6 +10,7 @@ import {
 import { endOfLine, RELATION, relationOf } from './tables.ts';
 import { sameType, typeName, type Type } from './types.ts';
 import { checkPeriods } from './periods.ts';
+import { checkRelations } from './relations.ts';
 import { isSystemFile } from './source.ts';
 import { checkViews, linkViews } from './views.ts';
 
@@ -199,6 +200,7 @@ function level(m: MethodDecl): number {
 export function checkMembers(symbols: ProjectSymbols): void {
   checkViews(symbols);
   checkPeriods(symbols);
+  checkRelations(symbols);
   for (const { cls, unit } of entries(symbols)) {
     const { decl, name } = cls;
     const { bag } = unit;

@@ -67,6 +67,12 @@ export interface Buffer {
   count?: number;
   /** skipDataMethods(true) */
   skipMethods?: boolean;
+  /** skipDeleteActions(true) */
+  skipActions?: boolean;
+  /** The related rows that have to go before this one does. */
+  related?: Rec[];
+  /** A cascade deletes this record: the RecIds of those above it. */
+  cascade?: Value[];
   /** validTimeStateUpdateMode: what an update does with the periods. */
   periodMode?: number;
   /** The record of a form. Its data source reads and saves it. */

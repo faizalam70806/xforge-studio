@@ -3,7 +3,7 @@
 import { writeEnumFile, SYSTEM_ENUMS } from '../engine/enums.ts';
 import { readLabels, writeLabels } from '../engine/labels.ts';
 import { type Diagnostic, type SourceFile } from '../engine/source.ts';
-import { splitTableFile, TABLE_KINDS, VALID_FROM, VALID_TO, writeTableFile, type FieldDesign } from '../engine/tables.ts';
+import { DELETE_RULES, splitTableFile, TABLE_KINDS, VALID_FROM, VALID_TO, writeTableFile, type DeleteDesign, type FieldDesign, type RelationDesign } from '../engine/tables.ts';
 import { EXTENDED, typeName, type ExtendedType } from '../engine/types.ts';
 import { ObjectFile, parentOf, type Path } from './object-file.ts';
 
@@ -133,7 +133,8 @@ function enumText(file: ObjectFile): string {
   });
 }
 
-function tableText(id: string, file: ObjectFile, code: string, types: DataTypes): string {
+/** The fields of a table with their types as in the code, and what is wrong with them. */
+export function tableFields(id: string, file: ObjectFile, types: DataTypes): FieldDesign[] {
   const fields = file.list('', 'Fields').map((p): FieldDesign => {
     const edt = file.value(p, 'ExtendedDataType');
     const base = BASE[baseOf(file.typeOf(p))];
@@ -142,12 +143,35 @@ function tableText(id: string, file: ObjectFile, code: string, types: DataTypes)
     if (base === 'enum' && !edt && !file.value(p, 'EnumType')) types.problems.push({ id, path: p, tag: 'EnumType', message: `The field ${file.value(p, 'Name')} needs an enum. Choose one as its Enum Type.` });
     return { name: file.value(p, 'Name'), type: edt || basicType(file, p), label: file.value(p, 'Label') || (edt && types.of(edt)?.label) || '', mandatory: file.isYes(p, 'Mandatory') };
   });
-  const periods = /^(date|utcdatetime)$/i.exec(file.value('', 'ValidTimeStateFieldType'))?.[0];
-  const indexes = file.list('', 'Indexes');
-  for (const p of unfinished(file)) types.problems.push({ id, path: p, tag: 'DataField', message: `Choose the Data Field that stands here in the index ${file.value(parentOf(p), 'Name')}.` });
-  const key = indexes.find((p) => file.isYes(p, 'ValidTimeStateKey'));
+  const periods = periodsOf(file);
   // F&O adds these two fields itself.
   if (periods) for (const name of [VALID_FROM, VALID_TO]) if (!fields.some((f) => f.name.toLowerCase() === name.toLowerCase())) fields.push({ name, type: periods.toLowerCase(), label: '', mandatory: true });
+  return fields;
+}
+
+const periodsOf = (file: ObjectFile): string | undefined => /^(date|utcdatetime)$/i.exec(file.value('', 'ValidTimeStateFieldType'))?.[0];
+const ruleOf = (word: string): RelationDesign['onDelete'] => DELETE_RULES.find((r) => r === word);
+/** Those that do something. */
+const deletePaths = (file: ObjectFile): Path[] => file.list('', 'DeleteActions').filter((p) => ruleOf(file.value(p, 'DeleteAction')));
+
+function relationDesign(file: ObjectFile, path: Path): RelationDesign {
+  return {
+    name: file.value(path, 'Name'), table: file.value(path, 'RelatedTable'), validate: file.isYes(path, 'Validate'), onDelete: ruleOf(file.value(path, 'OnDelete')),
+    conditions: file.list(path, 'Constraints').map((p) => {
+      const kind = file.typeOf(p);
+      const value = file.value(p, 'ValueStr') || file.value(p, 'Value');
+      if (/RelatedFixed$/.test(kind)) return { other: file.value(p, 'RelatedField'), value };
+      return /Fixed$/.test(kind) ? { field: file.value(p, 'Field'), value } : { field: file.value(p, 'Field'), other: file.value(p, 'RelatedField') };
+    }),
+  };
+}
+
+function tableText(id: string, file: ObjectFile, code: string, types: DataTypes): string {
+  const fields = tableFields(id, file, types);
+  const periods = periodsOf(file);
+  const indexes = file.list('', 'Indexes');
+  types.problems.push(...unfinished(file).map((p) => ({ id, ...p })));
+  const key = indexes.find((p) => file.isYes(p, 'ValidTimeStateKey'));
   const above = file.value('', 'Extends');
   const relation = file.value('', 'InstanceRelationType');
   return writeTableFile(code, {
@@ -162,11 +186,28 @@ function tableText(id: string, file: ObjectFile, code: string, types: DataTypes)
     ...(periods ? { periods: { type: periods.toLowerCase() === 'date' ? 'Date' : 'UtcDateTime', index: key ? file.value(key, 'Name') : '', gaps: !key || file.value(key, 'ValidTimeStateMode').toLowerCase() !== 'nogap' } } : {}),
     fields,
     indexes: indexes.map((p) => ({ name: file.value(p, 'Name'), unique: !file.isYes(p, 'AllowDuplicates'), fields: file.list(p, 'Fields').map((f) => file.value(f, 'DataField')) })),
+    relations: file.list('', 'Relations').map((p) => relationDesign(file, p)),
+    deletes: deletePaths(file).map((p): DeleteDesign => ({ table: file.value(p, 'Table'), relation: file.value(p, 'Relation'), rule: ruleOf(file.value(p, 'DeleteAction'))! })),
   });
 }
 
-/** The fields of indexes that nobody has chosen yet. */
-const unfinished = (file: ObjectFile): Path[] => file.list('', 'Indexes').flatMap((p) => file.list(p, 'Fields')).filter((f) => !file.value(f, 'DataField'));
+/** What somebody still has to choose. A problem of the engine with the same node says nothing new. */
+function unfinished(file: ObjectFile): { path: Path; tag: string; message: string }[] {
+  const empty = (path: Path, tag: string, message: string): { path: Path; tag: string; message: string }[] => (file.value(path, tag) ? [] : [{ path, tag, message }]);
+  return [
+    ...file.list('', 'Indexes').flatMap((p) => file.list(p, 'Fields').flatMap((f) => empty(f, 'DataField', `Choose the Data Field that stands here in the index ${file.value(p, 'Name')}.`))),
+    ...file.list('', 'Relations').flatMap((p) => {
+      const name = file.value(p, 'Name');
+      const table = empty(p, 'RelatedTable', `The relation ${name} needs its Related Table.`);
+      if (table.length) return table;
+      return file.list(p, 'Constraints').flatMap((c) => [
+        ...(/RelatedFixed$/.test(file.typeOf(c)) ? [] : empty(c, 'Field', `Choose the Field of ${file.name} for this condition of the relation ${name}.`)),
+        ...(/ConstraintFixed$/.test(file.typeOf(c)) ? [] : empty(c, 'RelatedField', `Choose the Related Field of ${file.value(p, 'RelatedTable')} for this condition of the relation ${name}.`)),
+      ]);
+    }),
+    ...deletePaths(file).flatMap((p) => empty(p, 'Table', `The delete action ${file.value(p, 'Name')} needs its Table.`)),
+  ];
+}
 
 /** The type of a field without a data type. */
 function basicType(file: ObjectFile, path: Path): string {
@@ -186,14 +227,25 @@ export function problemsOf(diagnostics: Diagnostic[], files: SourceFile[], sourc
     if (file?.kind !== 'AxTable') return { id, message, line, col, diagnostic: d };
     const { at } = splitTableFile(text);
     if (d.start < at - 1) return { id, message, line, col, diagnostic: d };
-    // The first line of the design has the settings. Each field and each index has a line of its own.
-    const first = text.slice(0, at).split('\n').length;
-    const fields = text.slice(at).split('\n').findIndex((l) => l.startsWith('],"indexes"'));
-    const row = line - first;
-    if (row < 1) return { id, message, path: '' };
-    const path = row < fields ? `Fields/${row - 1}` : `Indexes/${row - fields - 1}`;
-    // Such an index has its own message already.
-    if (unfinished(file).some((f) => parentOf(f) === path)) return [];
+    const path = placeOf(text, at, d.start, file);
+    // What is not finished has its own message already.
+    if (unfinished(file).some((u) => u.path === path || parentOf(u.path) === path)) return [];
     return { id, message, path: file.has(path) ? path : '' };
   });
+}
+
+const PARTS: Record<string, (file: ObjectFile) => Path[]> = {
+  fields: (file) => file.list('', 'Fields'), indexes: (file) => file.list('', 'Indexes'), relations: (file) => file.list('', 'Relations'), deletes: deletePaths,
+};
+
+/** Which node a place in the design of a table file belongs to. Each entry has a line of its own, below the line of its part. */
+function placeOf(text: string, at: number, start: number, file: ObjectFile): Path {
+  const above = text.slice(at, start + 1).split('\n');
+  const row = above.findLastIndex((l, i) => i < above.length - 1 && l.endsWith(':['));
+  const part = /"(\w+)":\[$/.exec(above[row] ?? '')?.[1];
+  const path = part && PARTS[part](file)[above.length - row - 2];
+  if (!path) return '';
+  // Inside of a relation, each condition has its own brackets.
+  const [, inside] = above.at(-1)!.split('"conditions":[');
+  return inside ? file.list(path, 'Constraints')[inside.split('{').length - 2] ?? path : path;
 }

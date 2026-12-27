@@ -1,7 +1,8 @@
 // What every record can do, and the classes that work with records and tables.
 
+import { canDelete, cascadeOf, hasRelated, nextRelated } from '../data/related.ts';
 import {
-  copyRecord, clearRecord, deleteRecord, fieldName, insertRecord, insertRecords, isTemporary, newRecord, realTable, rowsOf, tableOf, temporaryKey, updateRecord,
+  checkDelete, copyRecord, clearRecord, deleteRecord, fieldName, insertRecord, insertRecords, isTemporary, newRecord, realTable, rowsOf, tableOf, temporaryKey, updateRecord,
 } from '../data/store.ts';
 import type { Program } from '../bytecode.ts';
 import { compareValues, fieldNumber, fieldType } from '../data/query.ts';
@@ -37,13 +38,28 @@ function call(rec: Rec, name: 'insert' | 'update', { program }: Context): never 
   return undefined;
 }
 
+/** Records that belong to this one over a delete action with Cascade go first, each through its own method delete. */
+function remove(rec: Rec, _: Value[], context: Context): void {
+  if (realTable(context.program, rec).deletes) {
+    checkDelete(context, rec);
+    const related = cascadeOf(context, rec);
+    if (related.length) {
+      rec.b.related = related;
+      throw new Invoke(context.program.cascade!, [rec]);
+    }
+  }
+  deleteRecord(context, rec);
+}
+
 const RECORDS: Builtin[] = [
   record('insert', [], VOID, 'Adds the record to its table.', nothing((rec, _, context) => insertRecord(context, rec))),
   record('doInsert', [], VOID, 'Adds the record without the method insert of the table.', nothing((rec, _, context) => insertRecord(context, rec))),
   record('update', [], VOID, 'Changes the record in its table. It needs select forupdate and a transaction.', nothing((rec, _, context) => updateRecord(context, rec))),
   record('doUpdate', [], VOID, 'Changes the record without the method update of the table.', nothing((rec, _, context) => updateRecord(context, rec))),
-  record('delete', [], VOID, 'Deletes the record. It needs select forupdate and a transaction.', nothing((rec, _, context) => deleteRecord(context, rec))),
-  record('doDelete', [], VOID, 'Deletes the record without the method delete of the table.', nothing((rec, _, context) => deleteRecord(context, rec))),
+  record('delete', [], VOID, 'Deletes the record. It needs select forupdate and a transaction.', nothing(remove)),
+  record('doDelete', [], VOID, 'Deletes the record without the method delete of the table.', nothing(remove)),
+  record('playgroundRelated', [], COMMON, 'Gives the next record that has to go before this one.', (rec, _, context) => nextRelated(context, rec)),
+  record('playgroundRemove', [], VOID, 'Deletes only this record.', nothing((rec, _, context) => deleteRecord(context, rec))),
   record('write', [], VOID, 'Changes a record that is in the table, and adds one that is not.', nothing((rec, _, context) => {
     if (truthOf(rec)) call(rec, 'update', context) ?? updateRecord(context, rec);
     else call(rec, 'insert', context) ?? insertRecord(context, rec);
@@ -100,17 +116,17 @@ const RECORDS: Builtin[] = [
     variadic: true,
   },
 
-  record('validateWrite', [], BOOLEAN, 'Tells whether all mandatory fields have a value.', (rec, _, context) => {
+  record('validateWrite', [], BOOLEAN, 'Tells whether all mandatory fields have a value, and whether the related tables have the values.', (rec, _, context) => {
     let ok = true;
     for (const [i, field] of realTable(context.program, rec).fields.entries()) {
       if (!field.mandatory || truthOf(rec.f[SYSTEM_FIELDS.length + i])) continue;
       say(context, 'warning', `The field ${field.label} needs a value.`);
       ok = false;
     }
-    return ok;
+    return hasRelated(context, rec) && ok;
   }),
-  record('validateField', params(['_fieldIdToCheck', INT]), BOOLEAN, 'Checks one field. It is true unless the table has its own version.', (rec, [id], { program }) => (fieldNumber(realTable(program, rec), id), true)),
-  record('validateDelete', [], BOOLEAN, 'Tells whether the record can be deleted. It is true unless the table has its own version.', () => true),
+  record('validateField', params(['_fieldIdToCheck', INT]), BOOLEAN, 'Checks one field. It is false when the related table does not have the value.', (rec, [id], context) => hasRelated(context, rec, fieldNumber(realTable(context.program, rec), id))),
+  record('validateDelete', [], BOOLEAN, 'Tells whether the record can be deleted, or whether others hold it.', (rec, _, context) => canDelete(context, rec)),
   record('initValue', [], VOID, 'Gives a new record its start values. It does nothing unless the table has its own version.', () => null),
   record('modifiedField', params(['_fieldId', INT]), VOID, 'Runs after a field changed in a form. It does nothing unless the table has its own version.', () => null),
 
@@ -132,9 +148,12 @@ const RECORDS: Builtin[] = [
       return rec.b.skipMethods ?? false;
     }),
   },
+  record('skipDeleteActions', params(['_skip?', BOOLEAN]), BOOLEAN, 'With true, a delete leaves the records of other tables alone.', (rec, [on]) => {
+    if (on !== undefined) rec.b.skipActions = on as boolean;
+    return rec.b.skipActions ?? false;
+  }),
   skip('skipEvents', 'events'),
   skip('skipDatabaseLog', 'the database log'),
-  skip('skipDeleteActions', 'delete actions'),
   skip('skipAosValidation', 'the check of access rights'),
 ];
 

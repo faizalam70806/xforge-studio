@@ -760,7 +760,18 @@ export function runSlice(program: Program, state: VmState, host: Host, budget: n
           sp -= buffers;
           const records = stack.slice(sp, sp + buffers) as Rec[];
           ip += 2;
-          stack[sp] = change ? { cls: 'records', f: changeRecords(change, plan, params, records, context) } : openCursor(plan, params, records, context);
+          if (change) {
+            const list = changeRecords(change, plan, params, records, context);
+            // Microsoft: "A cascaded delete is implicitly protected by tts."
+            const isOpen = list.length > 0 && change.kind === 'delete' && state.tts === 0;
+            if (isOpen) {
+              state.tts++;
+              state.ttsAt = { file: fn.file, offset: sourceOffset(fn, ip - 1) };
+              beginTransaction(state.data);
+              for (const rec of list) rec.b.update = state.data.transaction;
+            }
+            stack[sp] = { cls: isOpen ? 'transaction' : 'records', f: list };
+          } else stack[sp] = openCursor(plan, params, records, context);
           sp++;
           break;
         }
@@ -777,11 +788,14 @@ export function runSlice(program: Program, state: VmState, host: Host, budget: n
           break;
         }
         case 114 /* NEXT_CHANGE */: {
-          const { f } = stack[base + code[ip]] as Obj;
+          const { cls, f } = stack[base + code[ip]] as Obj;
           if (f.length) {
             stack[sp++] = f.shift()!;
             ip += 2;
-          } else ip = code[ip + 1];
+          } else {
+            if (cls === 'transaction' && state.tts > 0 && --state.tts === 0) commitTransaction(state.data);
+            ip = code[ip + 1];
+          }
           break;
         }
 

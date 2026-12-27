@@ -2,6 +2,7 @@
 
 import type { ClassDecl, FieldDecl } from './ast.ts';
 import type { Aggregate, Term } from './data/query.ts';
+import type { Value } from './runtime.ts';
 import type { DiagnosticBag, SourceFile } from './source.ts';
 import { INT, INT64, UTCDATETIME, type Type } from './types.ts';
 
@@ -49,6 +50,29 @@ export interface PeriodDesign {
 export const VALID_FROM = 'ValidFrom';
 export const VALID_TO = 'ValidTo';
 
+/** What happens to the rows that belong to a deleted one: they go too, they stop it, or both: they stop it unless a cascade deletes it. */
+export type DeleteRule = 'Cascade' | 'Restricted' | 'CascadeRestricted';
+export const DELETE_RULES: DeleteRule[] = ['Cascade', 'Restricted', 'CascadeRestricted'];
+
+/** To which row of another table a row of this one belongs. */
+export interface RelationDesign {
+  name: string;
+  table: string;
+  /** validateField and validateWrite look for the row of the other table. */
+  validate: boolean;
+  onDelete?: DeleteRule;
+  /** A field of this table and one of the other have the same value. Or one of them has a fixed value: a number, or Enum::Element. */
+  conditions: { field?: string; other?: string; value?: string }[];
+}
+
+/** The same as On Delete, but the table with the deleted row says it. */
+export interface DeleteDesign {
+  /** The table with the rows that belong to this one, and its relation. */
+  table: string;
+  relation: string;
+  rule: DeleteRule;
+}
+
 /** The part of a table file that is not code. */
 export interface TableDesign {
   label: string;
@@ -67,6 +91,8 @@ export interface TableDesign {
   periods?: PeriodDesign;
   fields: FieldDesign[];
   indexes: IndexDesign[];
+  relations?: RelationDesign[];
+  deletes?: DeleteDesign[];
   view?: ViewDesign;
 }
 
@@ -85,6 +111,8 @@ export interface TableInfo extends TableDesign {
   /** Where the lines of the fields and indexes start in the file. */
   fieldAt: number[];
   indexAt: number[];
+  relationAt?: number[];
+  deleteAt?: number[];
   sourceAt?: number[];
   rangeAt?: number[];
 }
@@ -111,6 +139,22 @@ export interface TableCode {
   isAbstract: boolean;
   view?: ViewCode;
   periods?: PeriodCode;
+  /** The relations that the validate methods look at. */
+  relations?: RelationCode[];
+  /** The rows of other tables that belong to those of this one, with what happens to them. */
+  deletes?: (RelationCode & { rule: DeleteRule })[];
+}
+
+export interface RelationCode {
+  /** The class of the other table. */
+  cls: number;
+  /** The places of the fields: of the table with the relation, and of the related one. */
+  on: [number, number][];
+  /** What the fields of one table must be, for the relation to count. */
+  fixed: [number, Value][];
+  otherFixed: [number, Value][];
+  /** Both tables have rows for each company. */
+  company: boolean;
 }
 
 export interface PeriodCode {
@@ -199,7 +243,7 @@ export function withCode(text: string, code: string): string {
 
 /** One field or index per line. The messages about them and the comparison of versions need that. */
 export function writeTableFile(code: string, d: TableDesign): string {
-  const { fields, indexes, view, ...rest } = d;
+  const { fields, indexes, relations, deletes, view, ...rest } = d;
   const more = { ...(rest.extends ? { extends: rest.extends } : {}), ...(rest.abstract ? { abstract: true } : {}), ...(rest.relation ? { relation: rest.relation } : {}), ...(rest.periods ? { periods: rest.periods } : {}) };
   const head = JSON.stringify({ label: rest.label, type: rest.type, company: rest.company, created: rest.created, modified: rest.modified, ...more }).slice(0, -1);
   const lines = (list: object[]): string => (list.length ? `${list.map((x) => JSON.stringify(x)).join(',\n')}\n` : '');
@@ -212,8 +256,12 @@ export function writeTableFile(code: string, d: TableDesign): string {
   }
   const f = fields.map(({ name, type, label, mandatory }) => ({ name, type, label, mandatory }));
   const i = indexes.map(({ name, fields: list, unique }) => ({ name, fields: list, unique }));
-  return writeFile(code, 'table', `${head},"fields":[\n${lines(f)}],"indexes":[\n${lines(i)}]}`);
+  // A table without them has the same file as ever.
+  const others = `${relations?.length ? `,"relations":[\n${lines(relations)}]` : ''}${deletes?.length ? `,"deletes":[\n${lines(deletes)}]` : ''}`;
+  return writeFile(code, 'table', `${head},"fields":[\n${lines(f)}],"indexes":[\n${lines(i)}]${others}}`);
 }
+
+const ruleOf = (word: unknown): DeleteRule | undefined => DELETE_RULES.find((r) => r === word);
 
 export function readDesign(design: string): TableDesign | undefined {
   try {
@@ -241,6 +289,8 @@ export function readDesign(design: string): TableDesign | undefined {
       ...(data.periods ? { periods: { type: data.periods.type === 'UtcDateTime' ? 'UtcDateTime' : 'Date', index: String(data.periods.index ?? ''), gaps: data.periods.gaps !== false } } : {}),
       fields: data.fields.map((f) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), label: String(f.label ?? ''), mandatory: f.mandatory === true })),
       indexes: data.indexes.map((i) => ({ name: String(i.name ?? ''), fields: (Array.isArray(i.fields) ? i.fields : []).map(String), unique: i.unique === true })),
+      ...(Array.isArray(data.relations) ? { relations: data.relations.map((r) => ({ name: String(r.name ?? ''), table: String(r.table ?? ''), validate: r.validate !== false, onDelete: ruleOf(r.onDelete), conditions: Array.isArray(r.conditions) ? r.conditions : [] })) } : {}),
+      ...(Array.isArray(data.deletes) ? { deletes: data.deletes.map((x) => ({ table: String(x.table ?? ''), relation: String(x.relation ?? ''), rule: ruleOf(x.rule) ?? 'Restricted' })) } : {}),
     };
   } catch {
     return undefined;
@@ -267,6 +317,10 @@ export function parseTable(file: SourceFile, bag: DiagnosticBag): TableInfo {
   const fieldLines = data.fields.map((_, i) => start(first + i));
   const indexLines = data.indexes.map((_, i) => start(first + data.fields.length + 1 + i));
   const info: TableInfo = { ...data, fields: [], indexes: [], settingsAt: at, fieldAt: [], indexAt: [] };
+  // Each part of the design starts with a line of its own.
+  const relationsFrom = first + data.fields.length + data.indexes.length + 2;
+  if (data.relations) info.relationAt = data.relations.map((_, i) => start(relationsFrom + i));
+  if (data.deletes) info.deleteAt = data.deletes.map((_, i) => start(relationsFrom + (data.relations ? data.relations.length + 1 : 0) + i));
   if (data.view) {
     info.sourceAt = data.view.sources.map((_, i) => start(first + data.fields.length + 1 + i));
     info.rangeAt = data.view.ranges.map((_, i) => start(first + data.fields.length + data.view!.sources.length + 2 + i));
