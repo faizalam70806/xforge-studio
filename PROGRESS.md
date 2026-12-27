@@ -47,6 +47,14 @@ Before each stage from 2 on, write its "done when" here and show five lines. Aft
 5. Queries, views, data entities, then roles, duties and privileges.
 6. Ten guided labs, from an empty solution to a small module, checked like the exercises.
 
+### Stage 5 is done when
+
+1. **Queries.** An AxQuery opens as a design tree (Data Sources with Fields, Ranges, Relations, Order By). `new Query(queryStr(X))` and `new QueryRun(queryStr(X))` run with its ranges, joins and order.
+2. **Views.** An AxView has data sources and mapped fields, and select reads from it. A computed column says "Not supported yet". XppTools has no such file, so its format needs another source first.
+3. **Data entities.** An AxDataEntityView opens as a design tree, and select reads from it. What writing would need is "Not supported yet" where it has no source.
+4. **Security.** Roles, duties and privileges with their entry points. Build finds names that do not exist, and the page shows which menu items a role can open, and over which duty and privilege.
+5. The real files of these kinds in XppTools (7 queries, 10 data entities, 48 privileges, 3 duties, 6 roles) stay the same, byte for byte. All earlier tests pass, conformance stays at 743 right and 0 wrong, and the playground does not load more.
+
 ### Stage 4 is done when
 
 1. A form opens as a design tree (Data Sources, Design with its controls, Methods, Events). A new one starts with the pattern Simple List or Details Master. The real forms, form extensions, table extensions and display menu items of XppTools stay the same, byte for byte.
