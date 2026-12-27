@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { filesOf, serviceWorker } from '../src/offline/build.ts';
+import { SCHEMA } from '../src/studio/schema.ts';
 
 const ORIGIN = 'https://example.test';
 const BASE = '/xforge/';
@@ -151,6 +152,29 @@ test('Studio is kept only for somebody who has opened it', async () => {
   const second = browser.start(serviceWorker(withStudio(2), own(2)));
   await second.send('install');
   assert.deepEqual(browser.loaded.sort(), ['assets/index-2.js', 'assets/studio-2.js', 'icon.svg', 'studio/index.html']);
+});
+
+test('of the tables of F&O only the opened files are kept, also in the versions after this one', async () => {
+  const withTables = (n: number): Map<string, string> => files(n).set(`${SCHEMA}tables.json`, 'tables').set(`${SCHEMA}tables/7.json`, 'seven').set(`${SCHEMA}tables/8.json`, 'eight');
+  const browser = new Browser();
+  browser.server = withTables(1);
+  let worker = browser.start(serviceWorker(files(1)));
+  await worker.send('install');
+  await worker.send('activate');
+  assert.deepEqual(browser.loaded.filter((f) => f.startsWith(SCHEMA)), []);
+  assert.equal(await worker.get(`${SCHEMA}tables/7.json`), 'seven');
+  for (const n of [2, 3, 4]) {
+    browser.server = withTables(n);
+    browser.loaded = [];
+    worker = browser.start(serviceWorker(files(n)));
+    await worker.send('install');
+    await worker.send('activate');
+    // It comes from the older cache, and nobody loads it again.
+    assert.deepEqual(browser.loaded.filter((f) => f.startsWith(SCHEMA)), []);
+  }
+  browser.isOnline = false;
+  assert.equal(await worker.get(`${SCHEMA}tables/7.json`), 'seven');
+  await assert.rejects(worker.get(`${SCHEMA}tables/8.json`), /Failed to fetch/);
 });
 
 test('the build knows which files a page can load', () => {

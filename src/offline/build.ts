@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { SCHEMA } from '../studio/schema.ts';
 
 /** Fonts for other alphabets come when a text needs them. */
 const RARE = /-(latin-ext|cyrillic|cyrillic-ext|greek|greek-ext|vietnamese)-/;
@@ -34,6 +35,7 @@ export function serviceWorker(files: Map<string, string | Uint8Array>, studio: S
     core: wanted.filter((f) => !DESKTOP.test(f) && !studio.has(f)),
     studio: wanted.filter((f) => studio.has(f)),
     desktop: wanted.filter((f) => DESKTOP.test(f)),
+    schema: SCHEMA,
   };
   if (!list.desktop.some((f) => f.startsWith('assets/monaco-editor-'))) throw new Error('The files of the editor have other names now. Change them in src/offline');
   const source = readFileSync(new URL('./service-worker.js', import.meta.url), 'utf8');

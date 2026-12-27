@@ -29,7 +29,8 @@ const offline: Plugin = {
   apply: 'build',
   writeBundle({ dir }, bundle) {
     const files = new Map<string, string | Uint8Array>(Object.values(bundle).map((file) => [file.fileName, file.type === 'chunk' ? file.code : file.source]));
-    for (const name of readdirSync('public')) files.set(name, readFileSync(join('public', name)));
+    // The folder with the tables of F&O is not in here. The service worker keeps those files that somebody has opened.
+    for (const { name } of readdirSync('public', { withFileTypes: true }).filter((entry) => entry.isFile())) files.set(name, readFileSync(join('public', name)));
     const playground = filesOf(files, 'index.html');
     const studio = [...filesOf(files, 'studio/index.html')].filter((name) => !playground.has(name));
     const { code, errors } = minifySync('sw.js', serviceWorker(files, new Set(studio)));
