@@ -53,10 +53,6 @@
   letter-spacing: -0.02em;
 }
 
-a.key {
-  text-decoration: none;
-}
-
 /* ---- menus and tools */
 
 .menu-bar {
@@ -624,6 +620,7 @@ a.key {
   }
 
   #studio > header {
+    display: grid;
     height: auto;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 10px;
@@ -703,6 +700,11 @@ a.key {
 
   #studio[data-part='solution'] .props,
   #studio[data-part='props'] .solution-explorer {
+    display: none;
+  }
+
+  /* The tabs change the parts here. */
+  #studio .application-explorer .part-title .icon-button {
     display: none;
   }
 

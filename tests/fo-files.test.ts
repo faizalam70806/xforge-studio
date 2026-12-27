@@ -100,6 +100,16 @@ test('enums and tables come with their labels, types and indexes', () => {
   assert.deepEqual(back([...files, labels]), [...files, labels]);
 });
 
+test('an index without Allow Duplicates is unique, as in the files of F&O', () => {
+  const index = (name: string, more: string): string => `<AxTableIndex><Name>${name}</Name>${more}<Fields><AxTableIndexField><DataField>Id</DataField></AxTableIndexField></Fields></AxTableIndex>`;
+  const { files } = readModel([entry('M/AxTable/Toy.xml', xml('AxTable', 'Toy', `<Fields><AxTableField xmlns="" i:type="AxTableFieldInt"><Name>Id</Name></AxTableField></Fields>
+    <Indexes>${index('FirstIdx', '')}${index('SecondIdx', '<AllowDuplicates>No</AllowDuplicates>')}${index('ThirdIdx', '<AllowDuplicates>Yes</AllowDuplicates>')}</Indexes>`))]);
+  assert.deepEqual([...files[0].text.matchAll(/"(\w+Idx)".*?"unique":(\w+)/g)].map((m) => `${m[1]}: ${m[2]}`), ['FirstIdx: true', 'SecondIdx: true', 'ThirdIdx: false']);
+  const { text } = writeModel('Mine', files).entries.find((e) => e.path.endsWith('Toy.xml'))!;
+  assert.deepEqual([...text.matchAll(/<Name>(\w+Idx)<\/Name>\s*(<AllowDuplicates>Yes)?/g)].map((m) => [m[1], m[2] !== undefined]), [['FirstIdx', false], ['SecondIdx', false], ['ThirdIdx', true]]);
+  assert.deepEqual(back(files), files);
+});
+
 test('a table with validity periods', () => {
   const timed = (kind: string, more: string, fields = ''): { text: string; left: string[] } => {
     const { files, left } = readModel([entry('M/AxTable/Rate.xml', xml('AxTable', 'Rate', `<SourceCode><Declaration><![CDATA[\npublic class Rate extends common\n{\n}\n]]></Declaration><Methods/></SourceCode><ValidTimeStateFieldType>${kind}</ValidTimeStateFieldType>

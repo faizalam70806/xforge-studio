@@ -240,6 +240,7 @@ export class Studio {
       this.partTabs,
     );
     this.editorHost.append(this.start, this.debug.bar);
+    new ResizeObserver(() => this.keepTab()).observe(this.tabBar);
     this.showPart('solution');
     draw();
   }
@@ -316,7 +317,10 @@ export class Studio {
     try {
       const workspace = new Workspace(await (await Database.open()).load(), []);
       const project = workspace.get(id);
-      if (!project) return false;
+      if (!project) {
+        showToast('This project is not saved in the browser, so Studio cannot copy it');
+        return false;
+      }
       const files = workspace.files(id).map((f): FoFile => ({ kind: f.kind as FoFile['kind'], name: f.name, text: f.text ?? '' }));
       const made = fromPlayground(project.name, files);
       await this.takeIn(made);
@@ -435,8 +439,7 @@ export class Studio {
       done: ({ name, model }) => {
         if (!/^\w[\w .-]*$/.test(name)) return 'Give the solution a name with letters, digits, blanks, dots and _.';
         if (!/^[A-Za-z_]\w*$/.test(model)) return 'The name of a model has only letters, digits and _.';
-        void this.open(newSolution(name, model), []).then(() => this.solutionExplorer.focus());
-        return undefined;
+        return () => void this.open(newSolution(name, model), []).then(() => this.solutionExplorer.focus());
       },
     });
   }
@@ -449,8 +452,7 @@ export class Studio {
       fields: [{ key: 'id', label: 'Solution', value: this.solution?.info.id ?? all[0].id, choices: all.map((s) => ({ value: s.id, label: s.name })) }],
       confirm: 'Open',
       done: ({ id }) => {
-        void this.open(all.find((s) => s.id === id)!).then(() => this.solutionExplorer.focus());
-        return undefined;
+        return () => void this.open(all.find((s) => s.id === id)!).then(() => this.solutionExplorer.focus());
       },
     });
   }
@@ -617,8 +619,7 @@ export class Studio {
     askNewItem(ITEMS, free, ({ kind, type, code }, name) => {
       try {
         const made = solution.add(project.id, ObjectFile.create(kind, name, { type, code: code?.(name) }));
-        this.openObject(made);
-        return undefined;
+        return () => this.openObject(made);
       } catch (e) {
         if (e instanceof DesignProblem) return e.message;
         throw e;
@@ -636,8 +637,7 @@ export class Studio {
           const made = this.solution!.addProject(name, model);
           this.expanded.add(made.id);
           this.solutionExplorer.choose(made.id);
-          this.solutionExplorer.focus();
-          return undefined;
+          return () => this.solutionExplorer.focus();
         } catch (e) {
           if (e instanceof DesignProblem) return e.message;
           throw e;
@@ -815,9 +815,13 @@ export class Studio {
         iconButton('close', `Close ${name}`, () => this.closeTab(tab)),
       );
     }));
-    const active = tabBar.querySelector<HTMLElement>('[aria-selected=true]');
-    active?.parentElement!.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    if (hadFocus) active?.focus();
+    this.keepTab();
+    if (hadFocus) tabBar.querySelector<HTMLElement>('[aria-selected=true]')?.focus();
+  }
+
+  /** With many tabs, the active one stays on the screen. */
+  private keepTab(): void {
+    this.tabBar.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   private tabKey(e: KeyboardEvent, tab: string): void {

@@ -107,6 +107,20 @@ test('a mistake in the design leads to its node', () => {
   ]);
 });
 
+test('what somebody has not chosen yet is an error at its node', () => {
+  const { id, status, table } = loanObjects();
+  const field = add(table, '', 'Fields', 'Enum', { Name: 'Kind' });
+  const index = add(table, '', 'Indexes', 'Index', { Name: 'KindIdx' });
+  const part = add(table, index, 'Fields', 'Field', {});
+  assert.deepEqual(problems(sources(id, status, table)), [
+    `CustLoanTable ${field}: The field Kind needs an enum. Choose one as its Enum Type.`,
+    `CustLoanTable ${part}: Choose the Data Field that stands here in the index KindIdx.`,
+  ]);
+  table.set(field, 'EnumType', 'CustLoanStatus');
+  table.set(part, 'DataField', 'Kind');
+  assert.deepEqual(problems(sources(id, status, table)), []);
+});
+
 test('the data types of one solution are gone in the next one', () => {
   const { id, status, table, demo } = loanObjects();
   assert.deepEqual(problems(sources(id, status, table, demo)), []);

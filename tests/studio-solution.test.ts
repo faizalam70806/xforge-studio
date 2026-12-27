@@ -7,7 +7,9 @@ import { exportSolution, fromPlayground, ImportProblem, importSolution } from '.
 import { engineFiles, problemsOf } from '../src/studio/engine-files.ts';
 import { ObjectFile } from '../src/studio/object-file.ts';
 import { newSolution, Solution, type Change } from '../src/studio/solution.ts';
+import { StudioDatabase } from '../src/studio/db.ts';
 import { practiceTable, TABLES } from '../src/studio/system-objects.ts';
+import { Database } from '../src/store/db.ts';
 import { readZip, writeZip } from '../src/store/zip.ts';
 import { runFiles } from './helpers.ts';
 import { add, loanObjects, TABLE_CODE } from './studio-helpers.ts';
@@ -159,4 +161,23 @@ test('the practice tables open like own ones', () => {
     assert.ok(file.list('', 'Fields').length, name);
   }
   assert.equal(practiceTable('Nothing'), undefined);
+});
+
+test('the storage of the playground is as before, so an older page can open it again', () => {
+  const opened: [string, number, string[]][] = [];
+  const storage = {
+    open(name: string, version: number) {
+      const made: string[] = [];
+      opened.push([name, version, made]);
+      const request = { result: { createObjectStore: (store: string) => (made.push(store), { createIndex: () => undefined }) }, onupgradeneeded: (_: object) => undefined };
+      queueMicrotask(() => request.onupgradeneeded({ oldVersion: 0 }));
+      return request;
+    },
+  };
+  Object.assign(globalThis, { indexedDB: storage });
+  void Database.open();
+  void StudioDatabase.open();
+  return new Promise<void>((done) => setTimeout(done)).then(() => {
+    assert.deepEqual(opened, [['xpp-playground', 3, ['items', 'data', 'versions', 'folders']], ['xforge-studio', 1, ['solutions', 'objects', 'data']]]);
+  });
 });

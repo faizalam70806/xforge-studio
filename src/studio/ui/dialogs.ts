@@ -10,13 +10,15 @@ export interface DialogField {
   choices?: { value: string; label: string }[];
 }
 
+/** Why something does not work, or what comes next: while the dialog is open, nothing behind it can have the focus. */
+export type Answer = string | (() => void) | undefined;
+
 interface FormOptions {
   title: string;
   text?: string;
   fields: DialogField[];
   confirm: string;
-  /** Tries to do it. Gives back why that does not work. */
-  done(values: Record<string, string>): string | undefined;
+  done(values: Record<string, string>): Answer;
   /** Somebody types. */
   typed?(values: Record<string, string>, key: string, set: (key: string, value: string) => void): void;
   /** What stands above the fields. */
@@ -25,7 +27,6 @@ interface FormOptions {
 
 export function askForm(options: FormOptions): void {
   const { title, text, fields, confirm, above } = options;
-  const before = document.activeElement as HTMLElement | null;
   const controls = new Map(fields.map((field) => [field.key, field.choices
     ? h('select', {}, ...field.choices.map(({ value, label }) => h('option', { value, selected: value === field.value }, label)))
     : h('input', { value: field.value, spellcheck: 'false', autocomplete: 'off' })]));
@@ -48,16 +49,22 @@ export function askForm(options: FormOptions): void {
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const reason = options.done(values());
-    if (reason === undefined) return dialog.close('done');
-    problem.textContent = reason;
+    const answer = options.done(values());
+    if (typeof answer !== 'string') {
+      dialog.close();
+      return answer?.();
+    }
+    problem.textContent = answer;
     [...controls.values()][0]?.focus();
   });
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    // Whatever was made has the focus already.
-    if (dialog.returnValue !== 'done') before?.focus();
+  // Enter is the answer in a list too. The space bar opens it.
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !(e.target instanceof HTMLSelectElement)) return;
+    e.preventDefault();
+    form.requestSubmit();
   });
+  // The browser gives the focus back to what had it before.
+  dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
   const first = [...controls.values()][0];
@@ -74,7 +81,7 @@ export interface NewItem {
 }
 
 /** Add New Item: what to make, and its name. */
-export function askNewItem<T extends NewItem>(items: T[], freeName: (start: string) => string, add: (item: T, name: string) => string | undefined): void {
+export function askNewItem<T extends NewItem>(items: T[], freeName: (start: string) => string, add: (item: T, name: string) => Answer): void {
   let chosen = items[0];
   let isTyped = false;
   const help = h('p', { class: 'new-help', role: 'status' }, chosen.help);
@@ -108,5 +115,5 @@ export function askNewItem<T extends NewItem>(items: T[], freeName: (start: stri
 }
 
 export function confirmStep(title: string, text: string, confirm: string, run: () => void): void {
-  askForm({ title, text, fields: [], confirm, done: () => (run(), undefined) });
+  askForm({ title, text, fields: [], confirm, done: () => run });
 }

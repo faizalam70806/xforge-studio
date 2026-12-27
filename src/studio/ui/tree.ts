@@ -129,14 +129,18 @@ export class Tree {
   }
 
   private emptyRow(id: string): HTMLElement {
+    let isTouch = false;
     return h('div', {
       role: 'treeitem', tabindex: -1, 'data-id': id,
       onclick: (e: MouseEvent) => {
+        isTouch = (e as PointerEvent).pointerType === 'touch';
         if ((e.target as Element).closest('input')) return;
         this.choose(id);
         if (e.detail < 2 && (e.target as Element).closest('.twist')) this.toggle(id);
+        // A finger opens with one touch, as on every phone.
+        else if (isTouch && e.detail < 2 && !(e.target as Element).closest('.row-more')) this.open(id);
       },
-      ondblclick: (e: MouseEvent) => (e.target as Element).closest('.twist, .row-more, input') || this.open(id),
+      ondblclick: (e: MouseEvent) => isTouch || (e.target as Element).closest('.twist, .row-more, input') || this.open(id),
       oncontextmenu: (e: MouseEvent) => {
         e.preventDefault();
         this.choose(id);
